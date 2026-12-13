@@ -1,0 +1,23 @@
+# STATE
+
+## 2026-12-13 - scaffold + full-stack skeleton created (deliverable 06)
+- Repo `hongyime/sgbustimings` created. Locked decisions (grill): ALL stops polling,
+  every 15 min, GitHub Actions cron only, deployed full stack (Postgres + Redis +
+  backend + frontend), bus.gov.sg teal palette/icons.
+- Live-probed: `bus.getArrivals` tRPC works unauthenticated (stop 54621 → services 71/262,
+  next×3 ISO ETAs + type/load). Guessed procedures getBusStops/getServices/getBusStop → NOT_FOUND.
+- Built: `scripts/collector.py` (thread-pool poller, JSONL snapshots, optional PG insert),
+  `scripts/bootstrap_stops.py` (GTFS stops.txt → data/stops.json; canonical GTFS URL still
+  to confirm — R1 in SPEC.md), `db/schema.sql`, `docker-compose.yml` (db :5433, redis :6380,
+  backend :18080), `backend/app.py` (FastAPI, Redis→DB→JSON fallback), `web/index.html`
+  (teal theme, bus icon, board + history chart), Actions collect cron (*/15, DATABASE_URL-secret aware).
+- Open: research doc `docs/research/06-sgbustimings.md` (API-ecosystem research running);
+  GTFS canonical URL; theprawntemplate alignment pass (like uniqlosgproducts).
+- Next: run collector smoke + compose proof, set DATABASE_URL secret for hosted PG,
+  first full all-stops Actions cycle, confirm rate-limit behaviour.
+- Proof (2026-12-13): collector smoke 6 rows for stop 54621; compose stack up
+  (db/redis/backend healthy); DATABASE_URL insert + /api/stats|stops|arrivals|history
+  all served from Postgres. Template alignment applied (Apache-2.0 LICENSE,
+  template AGENTS/standards/workflows/githooks; python CI kept ours).
+- Open: `docs/research/06-sgbustimings.md` (API-ecosystem research running);
+  canonical GTFS/stop-list URL (SPEC R1) gates the first all-stops cycle.

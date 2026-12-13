@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# Enforce the .agents/STATE.md handover rule from AGENTS.md.
+#
+# 1. A commit that changes anything outside .agents/ must also stage
+#    .agents/STATE.md, so the next agent (any harness, any machine) sees what
+#    this one did. Agents read STATE.md reliably but skip writing it.
+# 2. STATE.md must stay short (<= 12 KB). History belongs in JOURNAL.md or
+#    .agents/handoffs/. A bloated STATE.md is read in part and goes stale.
+#
+# One-off bypass for a trivial commit: STATE_HOOK_SKIP=1 git commit ...
+# Enabled with: git config core.hooksPath githooks
+set -uo pipefail
+[ "${STATE_HOOK_SKIP:-}" = "1" ] && exit 0
+
+MAX_BYTES=12000
+staged="$(git diff --cached --name-only --diff-filter=ACMRD)"
+[ -z "$staged" ] && exit 0
+
+if ! printf '%s\n' "$staged" | grep -qx '.agents/STATE.md'; then
+  if printf '%s\n' "$staged" | grep -qv '^\.agents/'; then
+    cat >&2 <<'MSG'
+pre-commit: .agents/STATE.md is not staged.
+  Update the "Current" section of .agents/STATE.md (what you changed, what is
+  next or open), then `git add .agents/STATE.md` and commit again.
+  Trivial commit? STATE_HOOK_SKIP=1 git commit ...
+MSG
+    exit 1
+  fi
+fi
+
+if printf '%s\n' "$staged" | grep -qx '.agents/STATE.md'; then
+  size="$(git cat-file -s :.agents/STATE.md 2>/dev/null || echo 0)"
+  if [ "$size" -gt "$MAX_BYTES" ]; then
+    echo "pre-commit: .agents/STATE.md is ${size} bytes (limit ${MAX_BYTES})." >&2
+    echo "  Move finished sections to .agents/JOURNAL.md or .agents/handoffs/." >&2
+    exit 1
+  fi
+fi
+exit 0

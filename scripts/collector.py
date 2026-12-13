@@ -1,0 +1,166 @@
+#!/usr/bin/env python3
+"""Poll bus.gov.sg arrivals for every stop in the registry (15-min cadence in Actions).
+
+API (unauthenticated, live-probed 2026-12-13):
+  GET https://www.bus.gov.sg/api/trpc/bus.getArrivals?input={"json":{"stopId":"<id>"}}
+  -> result.data.json.{busStopCode,busStopName,services[].{serviceNo,originName,
+     destinationName,arrivals.{next,next2,next3,nextType,nextLoad,...}}}
+
+Outputs: data/latest.json (full snapshot), data/snapshots/<ts>.jsonl (history rows),
+and Postgres rows when DATABASE_URL is set (schema in db/schema.sql).
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import time
+import urllib.parse
+import urllib.request
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from datetime import datetime, timezone
+from pathlib import Path
+
+API = "https://www.bus.gov.sg/api/trpc/bus.getArrivals"
+HEADERS = {
+    "User-Agent": (
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+        "(KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36"
+    ),
+    "Accept": "application/json",
+}
+SLOTS = [("next", "nextType", "nextLoad"), ("next2", "next2Type", "next2Load"), ("next3", "next3Type", "next3Load")]
+
+
+def fetch_stop(stop_id: str) -> dict:
+    qs = urllib.parse.urlencode({"input": json.dumps({"json": {"stopId": stop_id}})})
+    url = f"{API}?{qs}"
+    last_err: Exception | None = None
+    for attempt in range(2):
+        try:
+            req = urllib.request.Request(url, headers=HEADERS)
+            with urllib.request.urlopen(req, timeout=20) as resp:
+                payload = json.loads(resp.read().decode("utf-8"))
+            return payload["result"]["data"]["json"]
+        except Exception as exc:  # noqa: BLE001 - retried then surfaced in summary
+            last_err = exc
+            time.sleep(1 + attempt)
+    raise RuntimeError(f"stop {stop_id}: {last_err}")
+
+
+def rows_for(stop: dict, snapshot_ts: str) -> list[dict]:
+    rows: list[dict] = []
+    for svc in stop.get("services") or []:
+        arrivals = svc.get("arrivals") or {}
+        for seq, (when_key, type_key, load_key) in enumerate(SLOTS, start=1):
+            eta = arrivals.get(when_key)
+            if not eta:
+                continue
+            rows.append(
+                {
+                    "snapshot_ts": snapshot_ts,
+                    "stop_id": stop.get("busStopCode"),
+                    "stop_name": stop.get("busStopName"),
+                    "service_no": svc.get("serviceNo"),
+                    "origin": svc.get("originName"),
+                    "destination": svc.get("destinationName"),
+                    "seq": seq,
+                    "eta": eta,
+                    "vehicle_type": arrivals.get(type_key),
+                    "load": arrivals.get(load_key),
+                }
+            )
+    return rows
+
+
+def load_stop_ids(args: argparse.Namespace) -> list[str]:
+    if args.stop_id:
+        ids = list(args.stop_id)
+    else:
+        data = json.loads(Path(args.stops_file).read_text(encoding="utf-8"))
+        ids = [str(e["stopId"]) if isinstance(e, dict) else str(e) for e in data]
+    return ids[: args.max_stops] if args.max_stops else ids
+
+
+def insert_db(rows: list[dict]) -> None:
+    import psycopg  # optional dep, only when DATABASE_URL is set
+
+    stops = {(r["stop_id"], r["stop_name"]) for r in rows if r["stop_id"]}
+    services = {(r["service_no"], r["origin"], r["destination"]) for r in rows if r["service_no"]}
+    with psycopg.connect(os.environ["DATABASE_URL"]) as conn:
+        with conn.cursor() as cur:
+            cur.executemany(
+                "INSERT INTO stops(stop_id, name) VALUES (%s, %s) "
+                "ON CONFLICT (stop_id) DO UPDATE SET name = EXCLUDED.name, updated_at = now()",
+                sorted(stops),
+            )
+            cur.executemany(
+                "INSERT INTO services(service_no, origin, destination) VALUES (%s, %s, %s) "
+                "ON CONFLICT (service_no) DO UPDATE SET origin = EXCLUDED.origin, "
+                "destination = EXCLUDED.destination, updated_at = now()",
+                sorted(services),
+            )
+            cur.executemany(
+                "INSERT INTO arrivals(snapshot_ts, stop_id, service_no, seq, eta, vehicle_type, load) "
+                "VALUES (%s, %s, %s, %s, %s, %s, %s)",
+                [
+                    (
+                        datetime.fromisoformat(r["snapshot_ts"]),
+                        r["stop_id"],
+                        r["service_no"],
+                        r["seq"],
+                        datetime.fromisoformat(r["eta"]),
+                        r["vehicle_type"],
+                        r["load"],
+                    )
+                    for r in rows
+                ],
+            )
+        conn.commit()
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--stops-file", default="data/stops.json")
+    parser.add_argument("--stop-id", action="append", default=[], help="poll only this stop (repeatable)")
+    parser.add_argument("--max-stops", type=int, default=None, help="limit stops polled (smoke runs)")
+    parser.add_argument("--concurrency", type=int, default=20)
+    parser.add_argument("--data-dir", type=Path, default=Path("data"))
+    args = parser.parse_args()
+
+    stop_ids = load_stop_ids(args)
+    snapshot_ts = datetime.now(timezone.utc).isoformat()
+    rows: list[dict] = []
+    errors = 0
+    with ThreadPoolExecutor(max_workers=args.concurrency) as pool:
+        futures = {pool.submit(fetch_stop, sid): sid for sid in stop_ids}
+        for fut in as_completed(futures):
+            try:
+                rows.extend(rows_for(fut.result(), snapshot_ts))
+            except Exception as exc:  # noqa: BLE001 - counted, run continues
+                errors += 1
+                print(f"WARN {futures[fut]}: {exc}", file=__import__("sys").stderr)
+
+    args.data_dir.mkdir(parents=True, exist_ok=True)
+    latest = {
+        "generated_at": snapshot_ts,
+        "stops_polled": len(stop_ids),
+        "errors": errors,
+        "arrivals": rows,
+    }
+    (args.data_dir / "latest.json").write_text(json.dumps(latest, ensure_ascii=False), encoding="utf-8")
+    snapshots = args.data_dir / "snapshots"
+    snapshots.mkdir(exist_ok=True)
+    stamp = snapshot_ts.replace(":", "").replace("-", "").replace("+", "p").replace(".", "")
+    with (snapshots / f"{stamp}.jsonl").open("w", encoding="utf-8") as fh:
+        for row in rows:
+            fh.write(json.dumps(row, ensure_ascii=False) + "\n")
+
+    if os.environ.get("DATABASE_URL"):
+        insert_db(rows)
+        print("db: inserted")
+    print(f"stops={len(stop_ids)} rows={len(rows)} errors={errors} snapshot={snapshot_ts}")
+
+
+if __name__ == "__main__":
+    main()

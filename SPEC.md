@@ -1,0 +1,78 @@
+# Spec: sgbustimings (deliverable 06)
+
+Date: 2026-12-13 · Author: Sisyphus (grill with Bryan) · Status: REVIEW
+Research evidence: `docs/research/06-sgbustimings.md`.
+
+## Problem
+
+Singapore bus arrival predictions are ephemeral — bus.gov.sg shows the next buses now, but
+nobody keeps the history. Without a time series you cannot audit prediction accuracy, spot
+chronically optimistic/pessimistic services, or study load patterns over time.
+
+## Goal
+
+Collect historical timings for **all** SG bus stops every **15 minutes** via a GitHub Actions
+cron collector, store them in Postgres (Redis hot cache), and plot them in a webapp styled
+with bus.gov.sg's teal palette and bus icon: per-stop live board plus per-service countdown
+history charts.
+
+## Non-Goals
+
+- Sub-minute polling or a permanently running local collector (locked: Actions cron only).
+- Turn-by-turn journey planning or fare logic.
+- Publishing raw snapshot JSON to git when a database is configured (git is the fallback store only).
+
+## Design
+
+- **Collector** (`scripts/collector.py`, stdlib only + optional psycopg): polls
+  `GET bus.gov.sg/api/trpc/bus.getArrivals` for every stop in `data/stops.json`
+  (thread pool, 2 retries), normalises next/next2/next3 into arrival rows
+  (snapshot_ts, stop, service, seq, eta, vehicle_type, load), writes `data/latest.json`
+  + `data/snapshots/<ts>.jsonl`, and inserts into Postgres when `DATABASE_URL` is set.
+- **Stop registry**: bootstrapped from GTFS `stops.txt` by `scripts/bootstrap_stops.py`
+  (canonical GTFS URL: open item R1 below — collector never guesses a source).
+- **Database**: Postgres (`db/schema.sql`): `stops`, `services`, `arrivals` with
+  (stop, snapshot) and (service, snapshot) indexes. **Redis**: latest-arrivals cache per stop.
+- **Backend** (`backend/app.py`, FastAPI): `/health`, `/api/stops`,
+  `/api/stops/{id}/arrivals` (Redis→DB→JSON fallback chain), `/api/stops/{id}/history`,
+  `/api/stats`. Serves the frontend at `/`.
+- **Frontend** (`web/index.html`): single page, bus.gov.sg teal (#0F7A8F family sampled
+  from their CSS/SVG), hand-drawn bus icon, stop picker, arrivals board with countdown
+  badges, canvas history chart (predicted minutes-to-arrival vs snapshot time).
+- **Hosting**: GitHub Actions cron `*/15` collects; `DATABASE_URL` secret points at hosted
+  Postgres for history (local compose PG for dev/proof). No GHCR publishing (local builds).
+
+## Invariants
+
+- V1: Every collector run ends with a complete `latest.json` or a loud failure (no partial writes).
+- V2: Row identity is (snapshot_ts, stop_id, service_no, seq); re-runs never duplicate a snapshot_ts batch.
+- V3: Backend never hard-depends on Redis or DB being populated — JSON fallback serves the board.
+- V4: Polling stays serial-per-stop-pool courtesy-bounded (bounded concurrency, retry ×2, 20 s timeout).
+- V5: No credentials in repo; DB connection only via `DATABASE_URL` env/secret.
+
+## Tasks
+
+- T1: Collector (all-stops polling, JSONL snapshots, optional PG insert) — `scripts/collector.py` (done)
+- T2: Stop registry bootstrap from GTFS — `scripts/bootstrap_stops.py` (done; canonical URL = R1)
+- T3: Schema + compose stack (Postgres, Redis, backend) — `db/schema.sql`, `docker-compose.yml`, `backend/` (done)
+- T4: Frontend (teal theme, bus icon, board + history chart) — `web/index.html` (done)
+- T5: Actions collector cron (15 min, DB-secret aware JSON fallback) — `.github/workflows/collect.yml` (done)
+- T6: Research doc 06 (API inventory, datasets, rate-limit/ToS assessment) — `docs/research/06-sgbustimings.md` (pending librarian results)
+- R1: Confirm canonical GTFS/stop-list source URL and record it in bootstrap defaults (open)
+
+## Verification
+
+| Check | How |
+|---|---|
+| Collector smoke | `python scripts/collector.py --stop-id 54621` → rows in `data/latest.json` |
+| DB path | same with `DATABASE_URL` → rows in Postgres; `/api/stops/54621/arrivals` returns them |
+| Backend | `GET /health`, `/api/stats`, `/api/stops` on :18080 |
+| CI | `.github/workflows/ci.yml`: py_compile + live one-stop collector smoke |
+| Cron | Actions `collect` run every 15 min; JSON-fallback commits only when no DB secret |
+
+## Risks
+
+- All-stops × 15-min polling from GitHub Actions IPs may rate-limit or be blocked: bounded
+  concurrency + retries; if bus.gov.sg throttles, stagger stops across runs (shard by stop_id hash).
+- Git fallback snapshots at full-network scale are large — Postgres is the intended primary store (V3 JSON is dev/fallback only).
+- Actions cron jitter (5–15 min) makes "15-min cadence" approximate — acceptable for the locked design; history timestamps are taken at fetch time, never assumed.

@@ -1,0 +1,44 @@
+name: collect-arrivals
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: collect
+  cancel-in-progress: false
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - name: Poll all stops
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: python scripts/collector.py --concurrency 20
+      - name: Commit snapshot (JSON fallback only, when no DATABASE_URL secret)
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          if [ -z "$DATABASE_URL" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add data/latest.json data/stops.json
+            if git diff --cached --quiet; then
+              echo "no changes"
+            else
+              git commit -m "data: bus arrivals snapshot"
+              git push
+            fi
+          else
+            echo "DATABASE_URL set: snapshots go to Postgres, nothing committed"
+          fi

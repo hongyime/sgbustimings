@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>SG Bus Timings</title>
+<style>
+  :root {
+    --teal: #0f7a8f; --teal-2: #3b92a3; --teal-light: #6caebb;
+    --ink: #1f2935; --alert: #dd5e5e; --bg: #f6f9fa; --card: #ffffff;
+  }
+  body { font-family: system-ui, sans-serif; margin: 0; background: var(--bg); color: var(--ink); }
+  header { background: var(--teal); color: #fff; padding: 1rem 1.25rem; display: flex; align-items: center; gap: .75rem; }
+  header h1 { font-size: 1.25rem; margin: 0; }
+  header .sub { opacity: .85; font-size: .85rem; }
+  main { max-width: 960px; margin: 0 auto; padding: 1rem; display: grid; gap: 1rem; }
+  .card { background: var(--card); border-radius: 10px; padding: 1rem; box-shadow: 0 1px 4px rgb(15 122 143 / .12); }
+  .stats { display: flex; gap: 1.5rem; flex-wrap: wrap; color: #41606b; font-size: .9rem; }
+  .stats b { color: var(--teal); }
+  select, input { font-size: 1rem; padding: .45rem .6rem; border: 1px solid var(--teal-light); border-radius: 6px; }
+  table { width: 100%; border-collapse: collapse; font-size: .95rem; }
+  th, td { padding: .4rem .5rem; text-align: left; border-bottom: 1px solid #e3edf0; }
+  .badge { display: inline-block; padding: .05rem .45rem; border-radius: 999px; font-size: .75rem; background: var(--teal-light); color: #fff; }
+  .badge.soon { background: var(--alert); }
+  .service { font-weight: 700; color: var(--teal); }
+  canvas { width: 100%; height: 220px; }
+  .hint { color: #6b7f88; font-size: .85rem; }
+</style>
+</head>
+<body>
+<header>
+  <svg width="34" height="34" viewBox="0 0 48 48" aria-hidden="true">
+    <rect x="6" y="6" width="36" height="30" rx="6" fill="#fff"/>
+    <rect x="10" y="10" width="28" height="11" rx="2" fill="#0f7a8f"/>
+    <rect x="10" y="25" width="28" height="4" rx="2" fill="#6caebb"/>
+    <circle cx="15" cy="38" r="3.5" fill="#1f2935"/>
+    <circle cx="33" cy="38" r="3.5" fill="#1f2935"/>
+    <circle cx="14" cy="31.5" r="2" fill="#dd5e5e"/>
+    <circle cx="34" cy="31.5" r="2" fill="#dd5e5e"/>
+  </svg>
+  <div>
+    <h1>SG Bus Timings</h1>
+    <div class="sub">Historical arrivals for every Singapore bus stop — collected every 15 minutes</div>
+  </div>
+</header>
+<main>
+  <section class="card">
+    <div class="stats" id="stats">loading stats…</div>
+  </section>
+  <section class="card">
+    <label>Bus stop
+      <select id="stopSelect"><option value="">Loading stops…</option></select>
+    </label>
+    <span class="hint" id="sourceHint"></span>
+    <div id="arrivals" style="margin-top:.75rem">Pick a stop to see live arrivals.</div>
+  </section>
+  <section class="card">
+    <h2 style="margin-top:0;font-size:1rem">Next-bus countdown history</h2>
+    <div class="hint" id="chartHint">Select a stop and service to plot predicted minutes-to-arrival over snapshots.</div>
+    <canvas id="chart" width="900" height="220"></canvas>
+    <div id="serviceRow" style="margin-top:.5rem"></div>
+  </section>
+</main>
+<script>
+  const $ = (s) => document.querySelector(s);
+  const mins = (iso) => Math.max(0, Math.round((new Date(iso) - Date.now()) / 60000));
+  const clock = (iso) => new Date(iso).toLocaleTimeString("en-SG", { hour: "2-digit", minute: "2-digit" });
+
+  async function loadStats() {
+    try {
+      const s = await (await fetch("/api/stats")).json();
+      $("#stats").innerHTML =
+        `<span><b>${s.stops}</b> stops</span><span><b>${s.services}</b> services</span>` +
+        `<span>latest snapshot: <b>${s.latest_snapshot ?? "—"}</b></span><span>source: ${s.source}</span>`;
+    } catch (e) { $("#stats").textContent = "stats unavailable: " + e; }
+  }
+
+  async function loadStops() {
+    const data = await (await fetch("/api/stops")).json();
+    const sel = $("#stopSelect");
+    sel.innerHTML = data.stops.map((s) =>
+      `<option value="${s.stopId}">${s.stopId} — ${s.name ?? ""}</option>`).join("");
+    $("#sourceHint").textContent = `source: ${data.source}`;
+    if (data.stops.length) { sel.value = data.stops[0].stopId; await loadArrivals(sel.value); }
+  }
+
+  async function loadArrivals(stopId) {
+    const data = await (await fetch(`/api/stops/${stopId}/arrivals`)).json();
+    const byService = {};
+    for (const r of data.arrivals) (byService[r.service_no] ||= []).push(r);
+    const services = Object.keys(byService).sort();
+    $("#serviceRow").innerHTML = services.map((s) =>
+      `<button data-service="${s}" style="margin-right:.4rem">${s}</button>`).join(" ");
+    document.querySelectorAll("#serviceRow button").forEach((b) =>
+      b.onclick = () => loadChart(stopId, b.dataset.service));
+    if (!services.length) { $("#arrivals").textContent = "No arrivals recorded yet for this stop."; return; }
+    $("#arrivals").innerHTML =
+      `<table><thead><tr><th>Service</th><th>Next buses</th><th>Type / Load</th></tr></thead><tbody>` +
+      services.map((s) => {
+        const rows = byService[s].sort((a, b) => a.seq - b.seq);
+        const cells = rows.map((r) =>
+          `<span class="badge ${mins(r.eta) <= 3 ? "soon" : ""}">${mins(r.eta)} min · ${clock(r.eta)}</span>`).join(" ");
+        const meta = rows.map((r) => `${r.vehicle_type ?? "?"} / ${r.load ?? "?"}`).join(" · ");
+        return `<tr><td class="service">${s}</td><td>${cells}</td><td>${meta}</td></tr>`;
+      }).join("") + `</tbody></table><div class="hint">source: ${data.source}</div>`;
+    await loadChart(stopId, services[0]);
+  }
+
+  async function loadChart(stopId, service) {
+    let rows = [];
+    try {
+      const data = await (await fetch(`/api/stops/${stopId}/history?service=${encodeURIComponent(service)}&days=7`)).json();
+      rows = (data.rows || []).filter((r) => r.seq === 1);
+    } catch { /* fall through to empty chart */ }
+    const canvas = $("#chart");
+    const ctx = canvas.getContext("2d");
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    $("#chartHint").textContent = rows.length
+      ? `Stop ${stopId} · service ${service} · predicted minutes to next bus per snapshot (last 7 days)`
+      : "No history yet for this stop/service — snapshots accumulate every 15 minutes.";
+    if (!rows.length) return;
+    const pts = rows.map((r) => ({
+      x: new Date(r.snapshot_ts).getTime(),
+      y: Math.max(0, (new Date(r.eta) - new Date(r.snapshot_ts)) / 60000),
+    }));
+    const x0 = pts[0].x, x1 = pts[pts.length - 1].x || x0 + 1;
+    const ymax = Math.max(10, ...pts.map((p) => p.y));
+    const W = canvas.width, H = canvas.height, pad = 36;
+    ctx.strokeStyle = "#cfe3e9"; ctx.beginPath();
+    for (let g = 0; g <= 4; g++) {
+      const y = pad + (H - 2 * pad) * (g / 4);
+      ctx.moveTo(pad, y); ctx.lineTo(W - pad, y);
+    }
+    ctx.stroke();
+    ctx.strokeStyle = "#0f7a8f"; ctx.lineWidth = 2; ctx.beginPath();
+    pts.forEach((p, i) => {
+      const x = pad + (W - 2 * pad) * ((p.x - x0) / (x1 - x0 || 1));
+      const y = H - pad - (H - 2 * pad) * (p.y / ymax);
+      i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+    });
+    ctx.stroke();
+    ctx.fillStyle = "#41606b"; ctx.font = "12px system-ui";
+    ctx.fillText(`max ${Math.round(ymax)} min`, pad + 4, pad - 8);
+  }
+
+  loadStats();
+  loadStops().catch((e) => { $("#arrivals").textContent = "failed to load stops: " + e; });
+  $("#stopSelect").onchange = (e) => loadArrivals(e.target.value);
+</script>
+</body>
+</html>

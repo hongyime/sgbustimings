@@ -11,8 +11,7 @@
   to confirm — R1 in SPEC.md), `db/schema.sql`, `docker-compose.yml` (db :5433, redis :6380,
   backend :18080), `backend/app.py` (FastAPI, Redis→DB→JSON fallback), `web/index.html`
   (teal theme, bus icon, board + history chart), Actions collect cron (*/15, DATABASE_URL-secret aware).
-- Open: research doc `docs/research/06-sgbustimings.md` (API-ecosystem research running);
-  GTFS canonical URL; theprawntemplate alignment pass (like uniqlosgproducts).
+- Open: Bryan creates Supabase project `sgbustimings`, applies `db/schema.sql`, sets Actions secret `DATABASE_URL` (collector inserts seq=1; rollup purges raw >48h daily).
 - Next: run collector smoke + compose proof, set DATABASE_URL secret for hosted PG,
   first full all-stops Actions cycle, confirm rate-limit behaviour.
 - Proof (2026-12-13): collector smoke 6 rows for stop 54621; compose stack up

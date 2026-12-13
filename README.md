@@ -19,11 +19,13 @@ Redis ◀── backend (FastAPI, backend/app.py) ──▶ web/index.html (bus.
 - **Collector:** `scripts/collector.py` polls all stops in `data/stops.json` with a thread
   pool, writes `data/latest.json` + `data/snapshots/<ts>.jsonl`, and inserts into Postgres
   when `DATABASE_URL` is set. Smoke: `python scripts/collector.py --stop-id 54621`.
-- **Stop registry:** `scripts/bootstrap_stops.py --url <GTFS.zip URL>` builds `data/stops.json`
-  from GTFS `stops.txt` (canonical URL: see SPEC open items). `data/stops.sample.json` is a
-  one-stop fixture for smoke runs.
+- **Stop registry:** `scripts/bootstrap_stops.py` defaults to BusRouter SG's public DataMall
+  mirror (no key needed; 5,210 stops live-verified) → `data/stops.json`. GTFS zip also
+  supported via `--source gtfs --url ...`. `data/stops.sample.json` is a one-stop fixture.
 - **Database:** Postgres 16 (`db/schema.sql`): `stops`, `services`, `arrivals` (snapshot_ts,
-  stop, service, seq, eta, vehicle_type, load). **Redis** caches latest arrivals per stop (15 min TTL).
+  stop, service, seq, eta, vehicle_type, load) + `hourly_stats` rollups. **Redis** caches
+  latest arrivals per stop (15 min TTL). Retention keeps everything in tiers: raw 48h hot →
+  hourly aggregates kept (`scripts/rollup.py`, daily); see SPEC/doc 06 for storage math.
 - **Backend:** FastAPI (`backend/app.py`): `/health`, `/api/stops`, `/api/stops/{id}/arrivals`,
   `/api/stops/{id}/history`, `/api/stats`. Falls back to `data/latest.json` when DB is empty.
 - **Frontend:** single-page `web/index.html` in bus.gov.sg's teal palette (#0F7A8F family)
@@ -42,6 +44,7 @@ Single-page app, three sections on one page:
 docker compose up -d --build        # db :5433, redis :6380, backend+frontend :18080
 pip install -r requirements.txt
 DATABASE_URL=postgresql://bus:bus@localhost:5433/bus python scripts/collector.py --stop-id 54621
+python scripts/bootstrap_stops.py   # fetch all stops (BusRouter, no key)
 # open http://localhost:18080
 ```
 

@@ -4,6 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>SG Bus Timings</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
 <style>
   :root {
     --teal: #0f7a8f; --teal-2: #3b92a3; --teal-light: #6caebb;
@@ -55,6 +56,11 @@
     <div id="arrivals" style="margin-top:.75rem">Pick a stop to see live arrivals.</div>
   </section>
   <section class="card">
+    <h2 style="margin-top:0;font-size:1rem">Network map</h2>
+    <div id="map" style="height:320px;border-radius:8px"></div>
+    <div class="hint" id="mapHint">Loading map…</div>
+  </section>
+  <section class="card">
     <h2 style="margin-top:0;font-size:1rem">Next-bus countdown history</h2>
     <div class="hint" id="chartHint">Select a stop and service to plot predicted minutes-to-arrival over snapshots.</div>
     <canvas id="chart" width="900" height="220"></canvas>
@@ -81,7 +87,7 @@
     sel.innerHTML = data.stops.map((s) =>
       `<option value="${s.stopId}">${s.stopId} — ${s.name ?? ""}</option>`).join("");
     $("#sourceHint").textContent = `source: ${data.source}`;
-    if (data.stops.length) { sel.value = data.stops[0].stopId; await loadArrivals(sel.value); }
+    if (data.stops.length) { sel.value = data.stops[0].stopId; drawMap(data.stops); await loadArrivals(sel.value); }
   }
 
   async function loadArrivals(stopId) {
@@ -143,9 +149,29 @@
     ctx.fillText(`max ${Math.round(ymax)} min`, pad + 4, pad - 8);
   }
 
+  function drawMap(stops) {
+    const hint = document.getElementById("mapHint");
+    if (!window.L) { hint.textContent = "Map unavailable (Leaflet CDN not loaded)."; return; }
+    if (!window._map) {
+      window._map = L.map("map").setView([1.3521, 103.8198], 11);
+      L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "&copy; OpenStreetMap contributors" }).addTo(window._map);
+      window._layer = L.layerGroup().addTo(window._map);
+    }
+    window._layer.clearLayers();
+    const pts = stops.filter((s) => s.lat != null && s.lng != null);
+    hint.textContent = `${pts.length} stops with coordinates — click a pin to load that stop.`;
+    for (const s of pts) {
+      L.circleMarker([s.lat, s.lng], { radius: 3, color: "#0f7a8f", fillOpacity: 0.7 })
+        .addTo(window._layer)
+        .on("click", () => { document.getElementById("stopSelect").value = s.stopId; loadArrivals(s.stopId); })
+        .bindTooltip(`${s.stopId} ${s.name ?? ""}`);
+    }
+  }
+
   loadStats();
   loadStops().catch((e) => { $("#arrivals").textContent = "failed to load stops: " + e; });
   $("#stopSelect").onchange = (e) => loadArrivals(e.target.value);
 </script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 </body>
 </html>

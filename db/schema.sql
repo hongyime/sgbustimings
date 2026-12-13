@@ -26,3 +26,13 @@ CREATE TABLE IF NOT EXISTS arrivals (
 
 CREATE INDEX IF NOT EXISTS arrivals_stop_time_idx ON arrivals (stop_id, snapshot_ts DESC);
 CREATE INDEX IF NOT EXISTS arrivals_service_time_idx ON arrivals (service_no, snapshot_ts DESC);
+
+CREATE TABLE IF NOT EXISTS hourly_stats (
+    stop_id TEXT NOT NULL REFERENCES stops(stop_id),
+    service_no TEXT NOT NULL REFERENCES services(service_no),
+    hour TIMESTAMPTZ NOT NULL,
+    samples INT NOT NULL,
+    avg_lead_minutes DOUBLE PRECISION NOT NULL,
+    max_lead_minutes DOUBLE PRECISION NOT NULL,
+    PRIMARY KEY (stop_id, service_no, hour)
+);

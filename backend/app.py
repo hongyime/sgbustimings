@@ -60,8 +60,8 @@ def stops() -> dict:
     if conn is not None:
         try:
             with conn.cursor() as cur:
-                cur.execute("SELECT stop_id, name FROM stops ORDER BY stop_id")
-                rows = [{"stopId": r[0], "name": r[1]} for r in cur.fetchall()]
+                cur.execute("SELECT stop_id, name, lat, lng FROM stops ORDER BY stop_id")
+                rows = [{"stopId": r[0], "name": r[1], "lat": r[2], "lng": r[3]} for r in cur.fetchall()]
             if rows:
                 return {"source": "db", "stops": rows}
         finally:
@@ -69,7 +69,10 @@ def stops() -> dict:
     seen: dict[str, str | None] = {}
     for row in latest_rows():
         seen[row["stop_id"]] = row.get("stop_name")
-    return {"source": "latest.json", "stops": [{"stopId": k, "name": v} for k, v in sorted(seen.items())]}
+    return {
+        "source": "latest.json",
+        "stops": [{"stopId": k, "name": v, "lat": None, "lng": None} for k, v in sorted(seen.items())],
+    }
 
 
 @app.get("/api/stops/{stop_id}/arrivals")

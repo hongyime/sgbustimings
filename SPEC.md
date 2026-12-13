@@ -40,7 +40,7 @@ history charts.
   from their CSS/SVG), hand-drawn bus icon, stop picker, arrivals board with countdown
   badges, canvas history chart (predicted minutes-to-arrival vs snapshot time).
 - **Hosting**: GitHub Actions cron `*/15` collects; `DATABASE_URL` secret points at hosted
-  Postgres for history (local compose PG for dev/proof). No GHCR publishing (local builds).
+  Postgres for history (local compose PG for dev/proof). No GHCR publishing (local builds). Hosted DB: new Supabase project `sgbustimings` — apply `db/schema.sql` in its SQL editor, set repo Actions secret `DATABASE_URL`; collector inserts seq=1 only (`--seqs 1`).
 
 ## Invariants
 
@@ -53,12 +53,13 @@ history charts.
 ## Tasks
 
 - T1: Collector (all-stops polling, JSONL snapshots, optional PG insert) — `scripts/collector.py` (done)
-- T2: Stop registry bootstrap from GTFS — `scripts/bootstrap_stops.py` (done; canonical URL = R1)
+- T2: Stop registry bootstrap — `scripts/bootstrap_stops.py` defaults to BusRouter SG public DataMall mirror (no key; live-verified 5,210 stops), GTFS zip via `--source gtfs` (done, R1 resolved)
 - T3: Schema + compose stack (Postgres, Redis, backend) — `db/schema.sql`, `docker-compose.yml`, `backend/` (done)
-- T4: Frontend (teal theme, bus icon, board + history chart) — `web/index.html` (done)
+- T4: Frontend (teal theme, bus icon, board + history chart + Leaflet network map) — `web/index.html` (done)
 - T5: Actions collector cron (15 min, DB-secret aware JSON fallback) — `.github/workflows/collect.yml` (done)
-- T6: Research doc 06 (API inventory, datasets, rate-limit/ToS assessment) — `docs/research/06-sgbustimings.md` (pending librarian results)
-- R1: Confirm canonical GTFS/stop-list source URL and record it in bootstrap defaults (open)
+- T6: Research doc 06 — `docs/research/06-sgbustimings.md` (done 2026-12-13)
+- T7: Retention tiers — `scripts/rollup.py` + daily workflow: seq=1 raw 48h hot, hourly rollups kept indefinitely (done; Supabase free tier outgrown in weeks at full scale — upgrade or self-host PG on L390 via Tailscale GitHub Action, see doc 06)
+- R1: Canonical stop-list source — RESOLVED 2026-12-13: BusRouter public JSON (no key); DataMall BusStops API remains the first-party alternative if a free AccountKey is ever registered
 
 ## Verification
 

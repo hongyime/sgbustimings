@@ -48,13 +48,13 @@ def fetch_stop(stop_id: str) -> dict:
     raise RuntimeError(f"stop {stop_id}: {last_err}")
 
 
-def rows_for(stop: dict, snapshot_ts: str) -> list[dict]:
+def rows_for(stop: dict, snapshot_ts: str, seqs: tuple[int, ...] = (1, 2, 3)) -> list[dict]:
     rows: list[dict] = []
     for svc in stop.get("services") or []:
         arrivals = svc.get("arrivals") or {}
         for seq, (when_key, type_key, load_key) in enumerate(SLOTS, start=1):
             eta = arrivals.get(when_key)
-            if not eta:
+            if not eta or seq not in seqs:
                 continue
             rows.append(
                 {
@@ -73,25 +73,46 @@ def rows_for(stop: dict, snapshot_ts: str) -> list[dict]:
     return rows
 
 
-def load_stop_ids(args: argparse.Namespace) -> list[str]:
+def load_stops(args: argparse.Namespace) -> tuple[list[str], dict[str, dict]]:
+    meta: dict[str, dict] = {}
     if args.stop_id:
         ids = list(args.stop_id)
     else:
         data = json.loads(Path(args.stops_file).read_text(encoding="utf-8"))
-        ids = [str(e["stopId"]) if isinstance(e, dict) else str(e) for e in data]
-    return ids[: args.max_stops] if args.max_stops else ids
+        ids = []
+        for e in data:
+            if isinstance(e, dict):
+                sid = str(e["stopId"])
+                meta[sid] = e
+            else:
+                sid = str(e)
+            ids.append(sid)
+    if args.max_stops:
+        ids = ids[: args.max_stops]
+    return ids, meta
 
 
-def insert_db(rows: list[dict]) -> None:
+def insert_db(rows: list[dict], stops_meta: dict[str, dict] | None = None) -> None:
     import psycopg  # optional dep, only when DATABASE_URL is set
 
-    stops = {(r["stop_id"], r["stop_name"]) for r in rows if r["stop_id"]}
+    stops_meta = stops_meta or {}
+    stops = {
+        (
+            r["stop_id"],
+            r["stop_name"],
+            stops_meta.get(r["stop_id"], {}).get("lat"),
+            stops_meta.get(r["stop_id"], {}).get("lng"),
+        )
+        for r in rows
+        if r["stop_id"]
+    }
     services = {(r["service_no"], r["origin"], r["destination"]) for r in rows if r["service_no"]}
     with psycopg.connect(os.environ["DATABASE_URL"]) as conn:
         with conn.cursor() as cur:
             cur.executemany(
-                "INSERT INTO stops(stop_id, name) VALUES (%s, %s) "
-                "ON CONFLICT (stop_id) DO UPDATE SET name = EXCLUDED.name, updated_at = now()",
+                "INSERT INTO stops(stop_id, name, lat, lng) VALUES (%s, %s, %s, %s) "
+                "ON CONFLICT (stop_id) DO UPDATE SET name = EXCLUDED.name, "
+                "lat = COALESCE(EXCLUDED.lat, stops.lat), lng = COALESCE(EXCLUDED.lng, stops.lng), updated_at = now()",
                 sorted(stops),
             )
             cur.executemany(
@@ -125,10 +146,12 @@ def main() -> None:
     parser.add_argument("--stop-id", action="append", default=[], help="poll only this stop (repeatable)")
     parser.add_argument("--max-stops", type=int, default=None, help="limit stops polled (smoke runs)")
     parser.add_argument("--concurrency", type=int, default=20)
+    parser.add_argument("--seqs", default="1,2,3", help="arrival slots to store, e.g. 1 for Actions/PG tier")
     parser.add_argument("--data-dir", type=Path, default=Path("data"))
     args = parser.parse_args()
 
-    stop_ids = load_stop_ids(args)
+    stop_ids, stops_meta = load_stops(args)
+    seqs = tuple(int(s) for s in args.seqs.split(",") if s.strip())
     snapshot_ts = datetime.now(timezone.utc).isoformat()
     rows: list[dict] = []
     errors = 0
@@ -136,7 +159,7 @@ def main() -> None:
         futures = {pool.submit(fetch_stop, sid): sid for sid in stop_ids}
         for fut in as_completed(futures):
             try:
-                rows.extend(rows_for(fut.result(), snapshot_ts))
+                rows.extend(rows_for(fut.result(), snapshot_ts, seqs))
             except Exception as exc:  # noqa: BLE001 - counted, run continues
                 errors += 1
                 print(f"WARN {futures[fut]}: {exc}", file=__import__("sys").stderr)
@@ -157,7 +180,7 @@ def main() -> None:
             fh.write(json.dumps(row, ensure_ascii=False) + "\n")
 
     if os.environ.get("DATABASE_URL"):
-        insert_db(rows)
+        insert_db(rows, stops_meta)
         print("db: inserted")
     print(f"stops={len(stop_ids)} rows={len(rows)} errors={errors} snapshot={snapshot_ts}")
 

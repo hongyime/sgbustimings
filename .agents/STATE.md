@@ -13,8 +13,11 @@
 - Frontend slice done: Leaflet-before-app order, arrivals error state, default
   54621, snapshot-time hint, favicon. Playwright e2e vs host backend :18081 —
   board/map (5,210 markers)/chart render, 0 console errors, screenshot evidence.
-- Next: tests+CI slice, then dispatch collect shards 0-3 + rollup + counts
-  proof against Supabase.
+- Tests slice done: 10 unittest tests (9 unit + integration vs ephemeral PG)
+  pass locally; e2e_check.py green vs host backend; Playwright screenshot clean.
+  CI now runs unit+integration(PG service)+live smoke+backend health on push/PR.
+- Next: dispatch collect shards 0-3 + rollup(retention proof vs Supabase, note
+  raw<48h so purge is no-op until data ages) + counts proof. Watch CI first.
 - Do not stack duplicate collect runs — check `gh run list` first (concurrency group serializes).
 
 ## 2026-12-13 - scaffold + full-stack skeleton created (deliverable 06)

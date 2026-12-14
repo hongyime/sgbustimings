@@ -25,9 +25,7 @@ from pathlib import Path
 BUSROUTER_URL = "https://data.busrouter.sg/v1/raw/bus-stops.datamall.json"
 
 
-def from_busrouter(url: str) -> list[dict]:
-    with urllib.request.urlopen(url, timeout=120) as resp:  # noqa: S310 - operator/bookmarked URL
-        data = json.loads(resp.read().decode("utf-8"))
+def parse_busrouter(data: list) -> list[dict]:
     return [
         {
             "stopId": str(row["BusStopCode"]),
@@ -40,11 +38,13 @@ def from_busrouter(url: str) -> list[dict]:
     ]
 
 
-def from_gtfs(url: str) -> list[dict]:
-    with urllib.request.urlopen(url, timeout=300) as resp:  # noqa: S310 - operator-supplied URL
-        archive = zipfile.ZipFile(io.BytesIO(resp.read()))
-    stops_name = next(n for n in archive.namelist() if n.endswith("stops.txt"))
-    text = archive.read(stops_name).decode("utf-8-sig")
+def from_busrouter(url: str) -> list[dict]:
+    with urllib.request.urlopen(url, timeout=120) as resp:  # noqa: S310 - operator/bookmarked URL
+        data = json.loads(resp.read().decode("utf-8"))
+    return parse_busrouter(data)
+
+
+def parse_gtfs_text(text: str) -> list[dict]:
     stops = []
     for row in csv.DictReader(io.StringIO(text)):
         stop_id = (row.get("stop_code") or row.get("stop_id") or "").strip()
@@ -59,6 +59,13 @@ def from_gtfs(url: str) -> list[dict]:
             }
         )
     return stops
+
+
+def from_gtfs(url: str) -> list[dict]:
+    with urllib.request.urlopen(url, timeout=300) as resp:  # noqa: S310 - operator-supplied URL
+        archive = zipfile.ZipFile(io.BytesIO(resp.read()))
+    stops_name = next(n for n in archive.namelist() if n.endswith("stops.txt"))
+    return parse_gtfs_text(archive.read(stops_name).decode("utf-8-sig"))
 
 
 def main() -> None:

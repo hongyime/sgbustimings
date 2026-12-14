@@ -14,6 +14,8 @@ on:
       - "**.py"
       - "requirements.txt"
       - "backend/requirements.txt"
+      - "db/schema.sql"
+      - "web/index.html"
       - ".github/workflows/ci.yml"
   push:
     branches: [main]
@@ -21,19 +23,52 @@ on:
       - "**.py"
       - "requirements.txt"
       - "backend/requirements.txt"
+      - "db/schema.sql"
+      - "web/index.html"
       - ".github/workflows/ci.yml"
+  workflow_dispatch:
 
 jobs:
   check:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: bus
+          POSTGRES_PASSWORD: bus
+          POSTGRES_DB: bus_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U bus -d bus_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgresql://bus:bus@localhost:5432/bus_test
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install -r requirements.txt -r backend/requirements.txt
-      - run: python -m py_compile scripts/collector.py scripts/bootstrap_stops.py backend/app.py
+      - run: pip install -r requirements.txt -r backend/requirements.txt httpx
+      - run: python -m py_compile scripts/collector.py scripts/bootstrap_stops.py scripts/rollup.py scripts/counts.py backend/app.py
+      - name: Unit tests
+        run: python -m unittest discover -s tests -p "test_collector.py" -v
+      - run: python -m unittest discover -s tests -p "test_bootstrap.py" -v
+      - name: Integration tests (ephemeral Postgres)
+        run: python -m unittest discover -s tests -p "test_integration.py" -v
       - name: Collector smoke (one stop, live API)
         run: |
           python scripts/collector.py --stop-id 54621 --data-dir /tmp/bus-out
           test -s /tmp/bus-out/latest.json
+      - name: Backend health + JSON-fallback smoke
+        run: |
+          DATA_DIR=/tmp/bus-out WEB_DIR=$PWD/web python -m uvicorn app:app --host 127.0.0.1 --port 18080 --app-dir backend &
+          trap "kill %1" EXIT
+          for i in $(seq 1 20); do curl -fs http://127.0.0.1:18080/health && break || sleep 1; done
+          curl -fs http://127.0.0.1:18080/api/stops/54621/arrivals | python3 -c "
+          import json, sys
+          data = json.load(sys.stdin)
+          assert data['arrivals'] and all(r['stop_id'] == '54621' for r in data['arrivals']), data
+          print('arrivals smoke OK:', len(data['arrivals']), 'rows, source', data['source'])
+          "

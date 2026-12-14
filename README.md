@@ -1,6 +1,7 @@
 # sgbustimings
 
-Historical Singapore bus timings: every stop polled every 15 minutes, stored, and plotted.
+Historical Singapore bus timings: every stop polled on a 15-minute Actions cadence
+(sharded ¼ per run under rate-limiting; full cycle hourly), stored, and plotted.
 Built like `smucourses`/`uniqlosgproducts` (cron collector + tracked snapshots + web viewer),
 extended to a full stack (Postgres + Redis + backend API + frontend) per `SPEC.md`.
 

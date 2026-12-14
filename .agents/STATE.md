@@ -1,6 +1,21 @@
 # STATE
 
-## 2026-12-14 - prototype completion in progress (main @ c1f15b2+)
+## 2026-12-14 - PROTOTYPE DONE + proven on Supabase (main @ 8811395+)
+- Collector: shard cycle 0-3 proven ≥95.9% (4,996/5,210 stops with rows; per-shard
+  95.5-96.5%, ~6 min poll each at conc 8). Repopulate shard-auto run 95.7%.
+- Retention proof vs Supabase: rollup raw-days 0 → 40,871 hourly_stats rows,
+  53,495 raw purged; final counts (run 49196461799): stops 5,168, services 482,
+  arrivals 4,842 fresh, hourly_stats 40,871. Scheduled daily rollup uses raw-days 2.
+- Backend/frontend verified live (host uvicorn :18081 + Playwright, 0 console
+  errors, screenshot evidence); compose stack healthy container-side but this
+  host's docker-proxy forwards no data host→container (machine issue, rerun
+  compose proof after docker repair). Tests: 10 unittest + CI PG-service job green.
+- Open/next: (1) scheduled collect runs have not been observed firing (only manual
+  dispatches in history) — check Actions schedule enablement; shards still cover
+  hourly via cron slots when they fire. (2) No public hosting target configured —
+  deploy = `docker compose up` on a host with DATABASE_URL→Supabase (pooler needs
+  ?pgbouncer=true handling if used). (3) Supabase free tier exhausts in weeks at
+  full scale (SPEC risks) — plan upgrade/self-host PG.
 - Collector shard rotation shipped: scheduled runs poll crc32(stop_id) mod 4
   (time-slot shard, full 5,210-stop cycle hourly); manual dispatch shard=all|0-3.
   Evidence: conc-8 all-stops took 23m50s, 187 HTTP 429 (run 49186268720, completed).

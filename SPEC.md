@@ -87,5 +87,8 @@ history charts.
   concurrency 8 (seq=1); full 5,210-stop cycle completes hourly with far fewer 429s.
   Manual dispatch supports `shard=all|0|1|2|3`. Per-stop freshness becomes ~60 min
   worst case (was 15 min nominal, but never achieved under throttling).
+  **Proof 2026-12-14:** shard cycle 0–3 = 95.9% of 5,210 stops with rows
+  (per-shard 95.5–96.5%); forced rollup `--raw-days 0` aggregated 40,871
+  hourly_stats rows and purged 53,495 raw arrivals in Supabase.
 - Git fallback snapshots at full-network scale are large — Postgres is the intended primary store (V3 JSON is dev/fallback only).
 - Actions cron jitter (5–15 min) makes "15-min cadence" approximate — acceptable for the locked design; history timestamps are taken at fetch time, never assumed.

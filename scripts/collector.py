@@ -19,6 +19,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import zlib
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone
 from pathlib import Path
@@ -83,6 +84,10 @@ def rows_for(stop: dict, snapshot_ts: str, seqs: tuple[int, ...] = (1, 2, 3)) ->
     return rows
 
 
+def shard_of(stop_id: str, shards: int) -> int:
+    return zlib.crc32(stop_id.encode()) % shards
+
+
 def load_stops(args: argparse.Namespace) -> tuple[list[str], dict[str, dict]]:
     meta: dict[str, dict] = {}
     if args.stop_id:
@@ -99,6 +104,8 @@ def load_stops(args: argparse.Namespace) -> tuple[list[str], dict[str, dict]]:
             ids.append(sid)
     if args.max_stops:
         ids = ids[: args.max_stops]
+    if getattr(args, "shards", 1) > 1:
+        ids = [s for s in ids if shard_of(s, args.shards) == args.shard]
     return ids, meta
 
 
@@ -157,6 +164,8 @@ def main() -> None:
     parser.add_argument("--max-stops", type=int, default=None, help="limit stops polled (smoke runs)")
     parser.add_argument("--concurrency", type=int, default=20)
     parser.add_argument("--seqs", default="1,2,3", help="arrival slots to store, e.g. 1 for Actions/PG tier")
+    parser.add_argument("--shards", type=int, default=1, help="split stops by hash(stop_id) mod N (throttle relief)")
+    parser.add_argument("--shard", type=int, default=0, help="shard index to poll when --shards > 1")
     parser.add_argument("--data-dir", type=Path, default=Path("data"))
     args = parser.parse_args()
 
@@ -175,9 +184,13 @@ def main() -> None:
                 print(f"WARN {futures[fut]}: {exc}", file=__import__("sys").stderr)
 
     args.data_dir.mkdir(parents=True, exist_ok=True)
+    stops_with_rows = len({r["stop_id"] for r in rows if r["stop_id"]})
+    coverage_pct = round(100.0 * stops_with_rows / len(stop_ids), 1) if stop_ids else 0.0
     latest = {
         "generated_at": snapshot_ts,
         "stops_polled": len(stop_ids),
+        "stops_with_rows": stops_with_rows,
+        "coverage_pct": coverage_pct,
         "errors": errors,
         "arrivals": rows,
     }
@@ -192,7 +205,8 @@ def main() -> None:
     if os.environ.get("DATABASE_URL"):
         insert_db(rows, stops_meta)
         print("db: inserted")
-    print(f"stops={len(stop_ids)} rows={len(rows)} errors={errors} snapshot={snapshot_ts}")
+    print(f"stops={len(stop_ids)} rows={len(rows)} errors={errors} "
+          f"coverage={stops_with_rows}/{len(stop_ids)} ({coverage_pct}%) snapshot={snapshot_ts}")
 
 
 if __name__ == "__main__":

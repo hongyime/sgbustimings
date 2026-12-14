@@ -1,5 +1,14 @@
 # STATE
 
+## 2026-12-14 - prototype completion in progress (main @ c1f15b2+)
+- Collector shard rotation shipped: scheduled runs poll crc32(stop_id) mod 4
+  (time-slot shard, full 5,210-stop cycle hourly); manual dispatch shard=all|0-3.
+  Evidence: conc-8 all-stops took 23m50s, 187 HTTP 429 (run 49186268720, completed).
+  Collector prints coverage=<stops with rows>/<polled>. Local live smoke 54621 OK.
+- Next: backend registry/rollup-history + frontend fixes, tests+CI, then dispatch
+  collect shards 0-3 + rollup + counts proof against Supabase.
+- Do not stack duplicate collect runs — check `gh run list` first (concurrency group serializes).
+
 ## 2026-12-13 - scaffold + full-stack skeleton created (deliverable 06)
 - Repo `hongyime/sgbustimings` created. Locked decisions (grill): ALL stops polling,
   every 15 min, GitHub Actions cron only, deployed full stack (Postgres + Redis +

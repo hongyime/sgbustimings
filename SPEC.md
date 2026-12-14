@@ -26,9 +26,14 @@ history charts.
 
 - **Collector** (`scripts/collector.py`, stdlib only + optional psycopg): polls
   `GET bus.gov.sg/api/trpc/bus.getArrivals` for every stop in `data/stops.json`
-  (thread pool, 2 retries), normalises next/next2/next3 into arrival rows
+  (thread pool, Retry-After-aware 429 backoff ×4), normalises next/next2/next3 into arrival rows
   (snapshot_ts, stop, service, seq, eta, vehicle_type, load), writes `data/latest.json`
   + `data/snapshots/<ts>.jsonl`, and inserts into Postgres when `DATABASE_URL` is set.
+  Throttle relief (2026-12-14): scheduled runs shard by `crc32(stop_id) mod 4`
+  (1/4 stops per 15-min slot, full cycle 60 min, `--shards 4 --shard N`); manual
+  dispatch `shard=all` polls every stop. Each run prints `coverage=<stops with
+  rows>/<polled> (%)` — target ≥95% per full cycle. Evidence: all-stops at
+  concurrency 8 took 23m50s with 187 HTTP 429 errors (run 49186268720) — over cadence.
 - **Stop registry**: bootstrapped from GTFS `stops.txt` by `scripts/bootstrap_stops.py`
   (canonical GTFS URL: open item R1 below — collector never guesses a source).
 - **Database**: Postgres (`db/schema.sql`): `stops`, `services`, `arrivals` with
@@ -74,8 +79,13 @@ history charts.
 ## Risks
 
 - All-stops × 15-min polling from GitHub Actions IPs may rate-limit or be blocked: **observed
-  2026-12-14** — HTTP 429 within seconds at concurrency 20 (3,190/5,210 stops landed). Collector
-  now backs off on 429 (Retry-After-aware, jittered) and Actions runs at concurrency 8; if
-  throttling persists, stagger stops across runs (shard by stop_id hash).
+  2026-12-14** — HTTP 429 within seconds at concurrency 20 (3,190/5,210 stops landed).
+  Collector backs off on 429 (Retry-After-aware, jittered); all-stops at concurrency 8
+  still took 23m50s with 187 errors (96.4% fetch success, run 49186268720), exceeding the
+  15-min cadence and starving the tail of the stop list. **Decision 2026-12-14: shard
+  rotation** — each scheduled run polls hash(stop_id) mod 4 == time-slot shard at
+  concurrency 8 (seq=1); full 5,210-stop cycle completes hourly with far fewer 429s.
+  Manual dispatch supports `shard=all|0|1|2|3`. Per-stop freshness becomes ~60 min
+  worst case (was 15 min nominal, but never achieved under throttling).
 - Git fallback snapshots at full-network scale are large — Postgres is the intended primary store (V3 JSON is dev/fallback only).
 - Actions cron jitter (5–15 min) makes "15-min cadence" approximate — acceptable for the locked design; history timestamps are taken at fetch time, never assumed.

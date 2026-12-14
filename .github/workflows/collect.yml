@@ -4,6 +4,12 @@ on:
   schedule:
     - cron: "*/15 * * * *"
   workflow_dispatch:
+    inputs:
+      shard:
+        description: "Shard to poll: auto (time slot), all, or 0-3"
+        type: choice
+        options: [auto, all, "0", "1", "2", "3"]
+        default: auto
 
 permissions:
   contents: write
@@ -21,10 +27,24 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install -r requirements.txt
-      - name: Poll all stops
+      # All-stops at concurrency 8 took 24 min with 187 HTTP 429 errors
+      # (run 49186268720) — over the 15-min cadence. Scheduled runs poll
+      # 1/4 of stops (hash shard by 15-min slot); full cycle = 60 min.
+      # Manual dispatch: "all" forces a full all-stops cycle.
+      - name: Decide shard
+        id: shard
+        env:
+          SHARD_INPUT: ${{ inputs.shard }}
+        run: |
+          case "$SHARD_INPUT" in
+            all) echo "args=--shards 1" >> "$GITHUB_OUTPUT" ;;
+            0|1|2|3) echo "args=--shards 4 --shard $SHARD_INPUT" >> "$GITHUB_OUTPUT" ;;
+            *) n=$(( ( $(date -u +%s) / 900 ) % 4 )); echo "args=--shards 4 --shard $n" >> "$GITHUB_OUTPUT"; echo "sched shard=$n/4" ;;
+          esac
+      - name: Poll stops
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
-        run: python scripts/collector.py --concurrency 8 --seqs 1
+        run: python scripts/collector.py --concurrency 8 --seqs 1 ${{ steps.shard.outputs.args }}
       - name: Commit snapshot (JSON fallback only, when no DATABASE_URL secret)
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}

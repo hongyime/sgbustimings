@@ -1,11 +1,12 @@
 import sys
+import time
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
-from collector import load_stops, rows_for, shard_of  # noqa: E402
+from collector import Pacer, load_stops, rows_for, shard_of  # noqa: E402
 
 TS = "2026-12-14T08:50:00+00:00"
 
@@ -77,6 +78,24 @@ class ShardTests(unittest.TestCase):
         args.shards, args.shard = 4, shard_of(ids[0], 4)
         sharded, _ = load_stops(args)
         self.assertEqual(sharded, [ids[0]])
+
+
+class PacerTests(unittest.TestCase):
+    def test_spacing_between_turns(self):
+        pacer = Pacer(50)  # 20ms interval
+        start = time.monotonic()
+        for _ in range(15):
+            pacer.wait_turn()
+        elapsed = time.monotonic() - start
+        self.assertGreaterEqual(elapsed, 0.20)
+        self.assertLess(elapsed, 2.0)
+
+    def test_cooldown_blocks_until_tripped_time(self):
+        pacer = Pacer(0)
+        pacer.trip_cooldown(0.3)
+        start = time.monotonic()
+        pacer.wait_turn()
+        self.assertGreaterEqual(time.monotonic() - start, 0.25)
 
 
 if __name__ == "__main__":

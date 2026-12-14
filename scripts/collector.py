@@ -16,6 +16,7 @@ import gzip
 import json
 import os
 import random
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -36,11 +37,42 @@ HEADERS = {
 SLOTS = [("next", "nextType", "nextLoad"), ("next2", "next2Type", "next2Load"), ("next3", "next3Type", "next3Load")]
 
 
-def fetch_stop(stop_id: str) -> dict:
+class Pacer:
+    """Global request pacing + shared 429 cooldown across worker threads.
+
+    Fixed registry order meant the same tail stops ate the rate limit every
+    cycle; pacing starts evenly and a 429 pauses everyone together instead
+    of each thread retrying into the limit.
+    """
+
+    def __init__(self, rate_per_sec: float = 0.0):
+        self.interval = 1.0 / rate_per_sec if rate_per_sec > 0 else 0.0
+        self._lock = threading.Lock()
+        self._next_at = 0.0
+        self._cooldown_until = 0.0
+
+    def wait_turn(self) -> None:
+        while True:
+            with self._lock:
+                now = time.monotonic()
+                if now >= self._next_at and now >= self._cooldown_until:
+                    self._next_at = now + self.interval
+                    return
+                delay = max(self._next_at, self._cooldown_until) - now
+            time.sleep(min(delay, 0.5))
+
+    def trip_cooldown(self, seconds: float) -> None:
+        with self._lock:
+            self._cooldown_until = max(self._cooldown_until, time.monotonic() + seconds)
+
+
+def fetch_stop(stop_id: str, pacer: Pacer | None = None) -> dict:
     qs = urllib.parse.urlencode({"input": json.dumps({"json": {"stopId": stop_id}})})
     url = f"{API}?{qs}"
     last_err: Exception | None = None
     for attempt in range(4):
+        if pacer is not None:
+            pacer.wait_turn()
         try:
             req = urllib.request.Request(url, headers=HEADERS)
             with urllib.request.urlopen(req, timeout=20) as resp:
@@ -51,7 +83,10 @@ def fetch_stop(stop_id: str) -> dict:
             if exc.code == 429:
                 retry_after = exc.headers.get("Retry-After") if exc.headers else None
                 wait = float(retry_after) if retry_after and retry_after.isdigit() else min(60.0, 5.0 * (2**attempt))
-                time.sleep(wait + random.uniform(0, 2))
+                if pacer is not None:
+                    pacer.trip_cooldown(wait + random.uniform(0, 2))
+                else:
+                    time.sleep(wait + random.uniform(0, 2))
             else:
                 time.sleep(1 + attempt)
         except Exception as exc:  # noqa: BLE001 - retried then surfaced in summary
@@ -189,15 +224,19 @@ def main() -> None:
     parser.add_argument("--raw-daily", action="store_true",
                         help="append compact rows to shards/<date>.jsonl.gz (git-as-DB raw tier)")
     parser.add_argument("--skip-snapshot", action="store_true", help="do not write snapshots/<ts>.jsonl")
+    parser.add_argument("--rate-per-sec", type=float, default=0.0,
+                        help="max request starts/sec across threads (0 = unpaced; Actions uses 3)")
     args = parser.parse_args()
 
     stop_ids, stops_meta = load_stops(args)
     seqs = tuple(int(s) for s in args.seqs.split(",") if s.strip())
     snapshot_ts = datetime.now(timezone.utc).isoformat()
+    random.shuffle(stop_ids)
+    pacer = Pacer(args.rate_per_sec)
     rows: list[dict] = []
     errors = 0
     with ThreadPoolExecutor(max_workers=args.concurrency) as pool:
-        futures = {pool.submit(fetch_stop, sid): sid for sid in stop_ids}
+        futures = {pool.submit(fetch_stop, sid, pacer): sid for sid in stop_ids}
         for fut in as_completed(futures):
             try:
                 rows.extend(rows_for(fut.result(), snapshot_ts, seqs))

@@ -40,3 +40,6 @@ skills-lock.json
 docs/
 # End AI / editor dot directories (managed via sourcerepo)
 .playwright-mcp/
+.vercel
+.env*
+.vercel/

@@ -10,12 +10,13 @@
   errors, screenshot evidence); compose stack healthy container-side but this
   host's docker-proxy forwards no data host→container (machine issue, rerun
   compose proof after docker repair). Tests: 10 unittest + CI PG-service job green.
-- Open/next: (1) scheduled collect runs have not been observed firing (only manual
-  dispatches in history) — check Actions schedule enablement; shards still cover
-  hourly via cron slots when they fire. (2) No public hosting target configured —
-  deploy = `docker compose up` on a host with DATABASE_URL→Supabase (pooler needs
-  ?pgbouncer=true handling if used). (3) Supabase free tier exhausts in weeks at
-  full scale (SPEC risks) — plan upgrade/self-host PG.
+- Update 2026-12-14 later: scheduled collect DID fire (49215779360, 04:56Z
+  success) though GitHub drops many `*/15` slots. Vercel: domains pointed at a
+  deleted project (cert expired 2026-04-29); recreated project via CLI link,
+  added vercel.json + api/index.py FastAPI function. Bryan must add DATABASE_URL
+  to Vercel env (`vercel env add DATABASE_URL production`) — value lives only in
+  GH Actions secret. Docker daemon restarted (other containers recovered) but
+  host→container networking still broken (ping 100% loss; NordVPN suspect).
 - Collector shard rotation shipped: scheduled runs poll crc32(stop_id) mod 4
   (time-slot shard, full 5,210-stop cycle hourly); manual dispatch shard=all|0-3.
   Evidence: conc-8 all-stops took 23m50s, 187 HTTP 429 (run 49186268720, completed).

@@ -44,14 +44,21 @@ def redis_client():
 
 
 def latest_rows() -> list[dict]:
-    path = DATA_DIR / "latest.json"
+    path = _data_file("latest.json")
     if not path.exists():
         return []
     return json.loads(path.read_text(encoding="utf-8")).get("arrivals") or []
 
 
+def _data_file(name: str) -> Path:
+    for candidate in (DATA_DIR / name, Path(__file__).resolve().parent.parent / "data" / name):
+        if candidate.exists():
+            return candidate
+    return DATA_DIR / name
+
+
 def registry_stops() -> dict[str, dict]:
-    path = DATA_DIR / "stops.json"
+    path = _data_file("stops.json")
     if not path.exists():
         return {}
     try:

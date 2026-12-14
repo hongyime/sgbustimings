@@ -67,3 +67,4 @@ collector hardened with Retry-After backoff and Actions concurrency lowered to 8
 - Open: `docs/research/06-sgbustimings.md` (API-ecosystem research running);
   canonical GTFS/stop-list URL (SPEC R1) gates the first all-stops cycle.
 - Vercel deploy live 2026-12-14: python catch-all function serves / + /api/*; static rewrites removed. Pending Bryan: vercel env add DATABASE_URL (production) then redeploy.
+- Workflows on data branch (group data-branch serialized): collect appends shards+latest, daily rollup_git retention, monthly orphan squash on the 1st; CI single discover step. Proof dispatch following this push.

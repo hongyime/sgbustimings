@@ -52,11 +52,8 @@ jobs:
           python-version: "3.12"
       - run: pip install -r requirements.txt -r backend/requirements.txt httpx
       - run: python -m py_compile scripts/collector.py scripts/bootstrap_stops.py scripts/rollup.py scripts/counts.py backend/app.py
-      - name: Unit tests
-        run: python -m unittest discover -s tests -p "test_collector.py" -v
-      - run: python -m unittest discover -s tests -p "test_bootstrap.py" -v
-      - name: Integration tests (ephemeral Postgres)
-        run: python -m unittest discover -s tests -p "test_integration.py" -v
+      - name: Unit + integration tests
+        run: python -m unittest discover -s tests -v
       - name: Collector smoke (one stop, live API)
         run: |
           python scripts/collector.py --stop-id 54621 --data-dir /tmp/bus-out

@@ -1,6 +1,6 @@
 name: db-counts
 
-# Manual proof only: prints live table counts from Supabase (secret stays in Actions).
+# Manual proof only: prints live counts from the git data branch.
 on:
   workflow_dispatch:
 
@@ -20,12 +20,9 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install -r requirements.txt
-      - name: Print Supabase counts
-        env:
-          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      - name: Prepare data branch worktree
         run: |
-          if [ -z "$DATABASE_URL" ]; then
-            echo "DATABASE_URL secret not set; skipping counts"
-            exit 0
-          fi
-          python scripts/counts.py
+          git fetch origin data
+          git worktree add --detach data-live origin/data
+      - name: Print git-data counts
+        run: python scripts/counts.py --data-dir data-live

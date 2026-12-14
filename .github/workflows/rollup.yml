@@ -11,7 +11,11 @@ on:
         default: "2"
 
 permissions:
-  contents: read
+  contents: write
+
+concurrency:
+  group: data-branch
+  cancel-in-progress: false
 
 jobs:
   rollup:
@@ -22,13 +26,34 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install -r requirements.txt
-      - name: Roll up and purge raw arrivals
-        env:
-          DATABASE_URL: ${{ secrets.DATABASE_URL }}
-          RAW_DAYS: ${{ inputs.raw_days || '2' }}
+      - name: Prepare data branch worktree
         run: |
-          if [ -z "$DATABASE_URL" ]; then
-            echo "DATABASE_URL secret not set; skipping rollup"
-            exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch origin data
+          git worktree add --detach data-live origin/data
+      - name: Roll up raw shards and purge
+        env:
+          RAW_DAYS: ${{ inputs.raw_days || '2' }}
+        run: python scripts/rollup_git.py --data-dir data-live --raw-days "$RAW_DAYS"
+      - name: Commit data branch
+        run: |
+          git -C data-live add -A
+          if git -C data-live diff --cached --quiet; then
+            echo "no changes"
+          else
+            git -C data-live commit -m "data: rollup retention $(date -u +%FT%TZ)"
+            git -C data-live push origin HEAD:data
           fi
-          python scripts/rollup.py --raw-days "$RAW_DAYS"
+      # First of month: reset data-branch history to a single root commit so
+      # pack size stays bounded (~1 month of shards) instead of growing forever.
+      - name: Monthly data-branch squash
+        run: |
+          day=$(date -u +%d)
+          if [ "$day" != "01" ]; then echo "not first of month ($day)"; exit 0; fi
+          git -C data-live fetch origin data
+          git -C data-live checkout --orphan squashed
+          git -C data-live add -A
+          git -C data-live commit -m "data: monthly squash $(date -u +%F)"
+          git -C data-live push --force origin squashed:data
+          echo "squashed data branch"

@@ -55,6 +55,31 @@ def read_shard(path: Path) -> list[dict]:
     return rows
 
 
+def read_rollup(path: Path) -> list[dict]:
+    with gzip.open(path, "rt", encoding="utf-8", newline="") as fh:
+        return list(csv.DictReader(fh))
+
+
+def merge_agg(existing: list[dict], new: list[dict]) -> list[dict]:
+    groups: dict[tuple, dict] = {}
+    for r in list(existing) + list(new):
+        samples = int(r["samples"])
+        key = (r["stop_id"], r["service_no"], r["hour"])
+        g = groups.setdefault(key, {"samples": 0, "sum": 0.0, "max": float(r["max_lead_minutes"])})
+        g["samples"] += samples
+        g["sum"] += float(r["avg_lead_minutes"]) * samples
+        g["max"] = max(g["max"], float(r["max_lead_minutes"]))
+    return [
+        {
+            "stop_id": stop_id, "service_no": service_no, "hour": hour,
+            "samples": g["samples"],
+            "avg_lead_minutes": round(g["sum"] / g["samples"], 3),
+            "max_lead_minutes": round(g["max"], 3),
+        }
+        for (stop_id, service_no, hour), g in sorted(groups.items())
+    ]
+
+
 def write_rollup(path: Path, agg: list[dict]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     with gzip.open(path, "wt", encoding="utf-8", newline="") as fh:
@@ -84,6 +109,8 @@ def main() -> None:
                 continue
             agg = aggregate(read_shard(shard))
             target = args.data_dir / "rollups" / f"{shard_date.isoformat()}.csv.gz"
+            if target.exists():
+                agg = merge_agg(read_rollup(target), agg)
             print(f"{shard.name}: {len(agg)} rollup rows -> {target}")
             if not args.dry_run:
                 write_rollup(target, agg)

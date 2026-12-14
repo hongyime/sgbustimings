@@ -69,3 +69,4 @@ collector hardened with Retry-After backoff and Actions concurrency lowered to 8
 - Vercel deploy live 2026-12-14: python catch-all function serves / + /api/*; static rewrites removed. Pending Bryan: vercel env add DATABASE_URL (production) then redeploy.
 - Workflows on data branch (group data-branch serialized): collect appends shards+latest, daily rollup_git retention, monthly orphan squash on the 1st; CI single discover step. Proof dispatch following this push.
 - Fix deployed-code shadowing: backend prefers remote git-data over local latest; fossil data/latest.json removed from repo; vercel.json disables data-branch deployments. Verifying live endpoints + shard-1 merge next.
+- rollup merge fix + unit test; dispatching collect shard=1 to prove cross-shard merge-latest on the data branch.

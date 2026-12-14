@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 
 from collector import append_shard_gz, merge_rows  # noqa: E402
-from rollup_git import aggregate, read_shard  # noqa: E402
+from rollup_git import aggregate, merge_agg, read_shard  # noqa: E402
 
 
 def row(stop="54621", svc="71", snap="2026-12-14T04:05:00+00:00", eta="2026-12-14T04:15:00+00:00"):
@@ -61,6 +61,26 @@ class AggregateTests(unittest.TestCase):
         self.assertAlmostEqual(second["avg_lead_minutes"], 15.0)
         self.assertAlmostEqual(second["max_lead_minutes"], 20.0)
         self.assertEqual(second["hour"], "2026-12-14T04:00:00+00:00")
+
+
+class MergeAggTests(unittest.TestCase):
+    def test_weighted_merge_same_key(self):
+        existing = [{"stop_id": "54621", "service_no": "71",
+                     "hour": "2026-12-14T04:00:00+00:00", "samples": "2",
+                     "avg_lead_minutes": "15.0", "max_lead_minutes": "20.0"}]
+        new = [{"stop_id": "54621", "service_no": "71",
+                "hour": "2026-12-14T04:00:00+00:00", "samples": 1,
+                "avg_lead_minutes": 9.0, "max_lead_minutes": 9.0},
+               {"stop_id": "01012", "service_no": "10",
+                "hour": "2026-12-14T04:00:00+00:00", "samples": 3,
+                "avg_lead_minutes": 5.0, "max_lead_minutes": 8.0}]
+        merged = merge_agg(existing, new)
+        self.assertEqual(len(merged), 2)
+        by_stop = {r["stop_id"]: r for r in merged}
+        self.assertEqual(by_stop["54621"]["samples"], 3)
+        self.assertAlmostEqual(by_stop["54621"]["avg_lead_minutes"], 13.0)
+        self.assertAlmostEqual(by_stop["54621"]["max_lead_minutes"], 20.0)
+        self.assertEqual(by_stop["01012"]["samples"], 3)
 
 
 class RollupGitMainTests(unittest.TestCase):

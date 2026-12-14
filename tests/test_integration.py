@@ -87,6 +87,7 @@ class CollectorDbIntegrationTests(unittest.TestCase):
             self.skipTest("httpx/FastAPI TestClient deps not installed")
 
         sys.path.insert(0, str(ROOT / "backend"))
+        sys.modules.pop("app", None)  # force fresh import reading DATABASE_URL set above
         import app as backend_app
 
         client = TestClient(backend_app.app)

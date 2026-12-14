@@ -83,6 +83,12 @@
     } catch (e) { $("#stats").textContent = "stats unavailable: " + e; }
   }
 
+  function setStopParam(stopId) {
+    const url = new URL(location.href);
+    url.searchParams.set("stop", stopId);
+    history.replaceState(null, "", url);
+  }
+
   async function loadStops() {
     const data = await (await fetch("/api/stops")).json();
     const sel = $("#stopSelect");
@@ -90,7 +96,9 @@
       `<option value="${s.stopId}">${s.stopId} — ${s.name ?? ""}</option>`).join("");
     $("#sourceHint").textContent = `source: ${data.source}`;
     if (data.stops.length) {
-      sel.value = data.stops.some((s) => s.stopId === "54621") ? "54621" : data.stops[0].stopId;
+      const wanted = new URLSearchParams(location.search).get("stop");
+      sel.value = data.stops.some((s) => s.stopId === wanted) ? wanted : data.stops[0].stopId;
+      setStopParam(sel.value);
       drawMap(data.stops); await loadArrivals(sel.value);
     }
   }
@@ -177,14 +185,14 @@
     for (const s of pts) {
       L.circleMarker([s.lat, s.lng], { radius: 3, color: "#0f7a8f", fillOpacity: 0.7 })
         .addTo(window._layer)
-        .on("click", () => { document.getElementById("stopSelect").value = s.stopId; loadArrivals(s.stopId); })
+        .on("click", () => { document.getElementById("stopSelect").value = s.stopId; setStopParam(s.stopId); loadArrivals(s.stopId); })
         .bindTooltip(`${s.stopId} ${s.name ?? ""}`);
     }
   }
 
   loadStats();
   loadStops().catch((e) => { $("#arrivals").textContent = "failed to load stops: " + e; });
-  $("#stopSelect").onchange = (e) => loadArrivals(e.target.value);
+  $("#stopSelect").onchange = (e) => { setStopParam(e.target.value); loadArrivals(e.target.value); };
 </script>
 </body>
 </html>

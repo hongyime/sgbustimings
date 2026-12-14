@@ -24,7 +24,7 @@ jobs:
       - name: Poll all stops
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
-        run: python scripts/collector.py --concurrency 20 --seqs 1
+        run: python scripts/collector.py --concurrency 8 --seqs 1
       - name: Commit snapshot (JSON fallback only, when no DATABASE_URL secret)
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}

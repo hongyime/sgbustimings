@@ -73,7 +73,9 @@ history charts.
 
 ## Risks
 
-- All-stops × 15-min polling from GitHub Actions IPs may rate-limit or be blocked: bounded
-  concurrency + retries; if bus.gov.sg throttles, stagger stops across runs (shard by stop_id hash).
+- All-stops × 15-min polling from GitHub Actions IPs may rate-limit or be blocked: **observed
+  2026-12-14** — HTTP 429 within seconds at concurrency 20 (3,190/5,210 stops landed). Collector
+  now backs off on 429 (Retry-After-aware, jittered) and Actions runs at concurrency 8; if
+  throttling persists, stagger stops across runs (shard by stop_id hash).
 - Git fallback snapshots at full-network scale are large — Postgres is the intended primary store (V3 JSON is dev/fallback only).
 - Actions cron jitter (5–15 min) makes "15-min cadence" approximate — acceptable for the locked design; history timestamps are taken at fetch time, never assumed.

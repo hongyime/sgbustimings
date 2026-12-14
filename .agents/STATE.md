@@ -16,7 +16,9 @@
   first full all-stops Actions cycle, confirm rate-limit behaviour.
 - Proof (2026-12-13): collector smoke 6 rows for stop 54621; compose stack up
   (db/redis/backend healthy); DATABASE_URL insert + /api/stats|stops|arrivals|history
-  all served from Postgres. Template alignment applied (Apache-2.0 LICENSE,
+  all served from Postgres. First Actions all-stops run (2026-12-14): success but HTTP 429
+throttling at concurrency 20 — 3,190/5,210 stops landed (13,192 seq=1 rows in Supabase);
+collector hardened with Retry-After backoff and Actions concurrency lowered to 8. Template alignment applied (Apache-2.0 LICENSE,
   template AGENTS/standards/workflows/githooks; python CI kept ours).
 - Open: `docs/research/06-sgbustimings.md` (API-ecosystem research running);
   canonical GTFS/stop-list URL (SPEC R1) gates the first all-stops cycle.

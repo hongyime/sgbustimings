@@ -14,7 +14,9 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import random
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -36,12 +38,20 @@ def fetch_stop(stop_id: str) -> dict:
     qs = urllib.parse.urlencode({"input": json.dumps({"json": {"stopId": stop_id}})})
     url = f"{API}?{qs}"
     last_err: Exception | None = None
-    for attempt in range(2):
+    for attempt in range(4):
         try:
             req = urllib.request.Request(url, headers=HEADERS)
             with urllib.request.urlopen(req, timeout=20) as resp:
                 payload = json.loads(resp.read().decode("utf-8"))
             return payload["result"]["data"]["json"]
+        except urllib.error.HTTPError as exc:
+            last_err = exc
+            if exc.code == 429:
+                retry_after = exc.headers.get("Retry-After") if exc.headers else None
+                wait = float(retry_after) if retry_after and retry_after.isdigit() else min(60.0, 5.0 * (2**attempt))
+                time.sleep(wait + random.uniform(0, 2))
+            else:
+                time.sleep(1 + attempt)
         except Exception as exc:  # noqa: BLE001 - retried then surfaced in summary
             last_err = exc
             time.sleep(1 + attempt)

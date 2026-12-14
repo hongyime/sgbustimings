@@ -44,8 +44,12 @@ history charts.
 - **Frontend** (`web/index.html`): single page, bus.gov.sg teal (#0F7A8F family sampled
   from their CSS/SVG), hand-drawn bus icon, stop picker, arrivals board with countdown
   badges, canvas history chart (predicted minutes-to-arrival vs snapshot time).
-- **Hosting**: GitHub Actions cron `*/15` collects; `DATABASE_URL` secret points at hosted
-  Postgres for history (local compose PG for dev/proof). No GHCR publishing (local builds). Hosted DB: new Supabase project `sgbustimings` — apply `db/schema.sql` in its SQL editor, set repo Actions secret `DATABASE_URL`; collector inserts seq=1 only (`--seqs 1`).
+- **Hosting**: GitHub Actions cron `*/15` collects. **Storage decision revised 2026-12-14
+  (Bryan): git-as-DB** — collector appends gz shards + merged `latest.json` to the orphan
+  `data` branch (`shards/<date>.jsonl.gz`, raw 48h → `rollups/<date>.csv.gz` hourly via
+  `scripts/rollup_git.py`, monthly orphan squash bounds history); backend reads via
+  `raw.githubusercontent.com` when no `DATABASE_URL`. Postgres/Supabase path retained for
+  local dev only (compose); Actions no longer writes to it. No GHCR publishing (local builds).
 
 ## Invariants
 

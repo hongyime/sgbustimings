@@ -12,6 +12,7 @@ and Postgres rows when DATABASE_URL is set (schema in db/schema.sql).
 from __future__ import annotations
 
 import argparse
+import gzip
 import json
 import os
 import random
@@ -109,6 +110,22 @@ def load_stops(args: argparse.Namespace) -> tuple[list[str], dict[str, dict]]:
     return ids, meta
 
 
+COMPACT_KEYS = ("snapshot_ts", "stop_id", "service_no", "seq", "eta", "vehicle_type", "load")
+
+
+def merge_rows(old_rows: list[dict], new_rows: list[dict], polled_ids) -> list[dict]:
+    polled = set(polled_ids)
+    return list(new_rows) + [r for r in old_rows if r.get("stop_id") not in polled]
+
+
+def append_shard_gz(path: Path, rows: list[dict]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with gzip.open(path, "ab", compresslevel=6) as gz:
+        for row in rows:
+            compact = {k: row.get(k) for k in COMPACT_KEYS}
+            gz.write((json.dumps(compact, separators=(",", ":")) + "\n").encode("utf-8"))
+
+
 def insert_db(rows: list[dict], stops_meta: dict[str, dict] | None = None) -> None:
     import psycopg  # optional dep, only when DATABASE_URL is set
 
@@ -167,6 +184,11 @@ def main() -> None:
     parser.add_argument("--shards", type=int, default=1, help="split stops by hash(stop_id) mod N (throttle relief)")
     parser.add_argument("--shard", type=int, default=0, help="shard index to poll when --shards > 1")
     parser.add_argument("--data-dir", type=Path, default=Path("data"))
+    parser.add_argument("--merge-latest", action="store_true",
+                        help="keep previous latest.json rows for unpolled stops (sharded runs on the data branch)")
+    parser.add_argument("--raw-daily", action="store_true",
+                        help="append compact rows to shards/<date>.jsonl.gz (git-as-DB raw tier)")
+    parser.add_argument("--skip-snapshot", action="store_true", help="do not write snapshots/<ts>.jsonl")
     args = parser.parse_args()
 
     stop_ids, stops_meta = load_stops(args)
@@ -186,21 +208,33 @@ def main() -> None:
     args.data_dir.mkdir(parents=True, exist_ok=True)
     stops_with_rows = len({r["stop_id"] for r in rows if r["stop_id"]})
     coverage_pct = round(100.0 * stops_with_rows / len(stop_ids), 1) if stop_ids else 0.0
+    latest_rows = rows
+    if args.merge_latest:
+        existing = args.data_dir / "latest.json"
+        if existing.exists():
+            try:
+                old_rows = json.loads(existing.read_text(encoding="utf-8")).get("arrivals") or []
+                latest_rows = merge_rows(old_rows, rows, stop_ids)
+            except Exception:
+                latest_rows = rows
     latest = {
         "generated_at": snapshot_ts,
         "stops_polled": len(stop_ids),
         "stops_with_rows": stops_with_rows,
         "coverage_pct": coverage_pct,
         "errors": errors,
-        "arrivals": rows,
+        "arrivals": latest_rows,
     }
     (args.data_dir / "latest.json").write_text(json.dumps(latest, ensure_ascii=False), encoding="utf-8")
-    snapshots = args.data_dir / "snapshots"
-    snapshots.mkdir(exist_ok=True)
-    stamp = snapshot_ts.replace(":", "").replace("-", "").replace("+", "p").replace(".", "")
-    with (snapshots / f"{stamp}.jsonl").open("w", encoding="utf-8") as fh:
-        for row in rows:
-            fh.write(json.dumps(row, ensure_ascii=False) + "\n")
+    if not args.skip_snapshot:
+        snapshots = args.data_dir / "snapshots"
+        snapshots.mkdir(exist_ok=True)
+        stamp = snapshot_ts.replace(":", "").replace("-", "").replace("+", "p").replace(".", "")
+        with (snapshots / f"{stamp}.jsonl").open("w", encoding="utf-8") as fh:
+            for row in rows:
+                fh.write(json.dumps(row, ensure_ascii=False) + "\n")
+    if args.raw_daily and rows:
+        append_shard_gz(args.data_dir / "shards" / f"{snapshot_ts[:10]}.jsonl.gz", rows)
 
     if os.environ.get("DATABASE_URL"):
         insert_db(rows, stops_meta)

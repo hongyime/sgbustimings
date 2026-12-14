@@ -1,8 +1,14 @@
 from __future__ import annotations
 
+import csv
+import gzip
+import io
 import json
 import os
-from datetime import timedelta
+import time
+import urllib.error
+import urllib.request
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Query
@@ -23,6 +29,32 @@ DB_URL = os.environ.get("DATABASE_URL", "")
 REDIS_URL = os.environ.get("REDIS_URL", "")
 DATA_DIR = Path(os.environ.get("DATA_DIR", "/app/data"))
 WEB_DIR = Path(os.environ.get("WEB_DIR", "/app/web"))
+DATA_RAW_BASE = os.environ.get(
+    "DATA_RAW_BASE", "https://raw.githubusercontent.com/hongyime/sgbustimings/data")
+_remote_cache: dict[str, tuple[float, bytes]] = {}
+
+
+def fetch_remote(path: str, ttl: float = 300.0) -> bytes | None:
+    hit = _remote_cache.get(path)
+    if hit and time.time() - hit[0] < ttl:
+        return hit[1]
+    try:
+        with urllib.request.urlopen(f"{DATA_RAW_BASE}/{path}", timeout=20) as resp:
+            body = resp.read()
+    except Exception:
+        return None
+    _remote_cache[path] = (time.time(), body)
+    return body
+
+
+def remote_latest_rows() -> list[dict]:
+    body = fetch_remote("latest.json", ttl=120.0)
+    if not body:
+        return []
+    try:
+        return json.loads(body.decode("utf-8")).get("arrivals") or []
+    except Exception:
+        return []
 
 
 def db_conn():
@@ -149,7 +181,48 @@ def arrivals(stop_id: str) -> dict:
         finally:
             conn.close()
     rows = [r for r in latest_rows() if r["stop_id"] == stop_id]
-    return {"source": "latest.json", "arrivals": rows}
+    if rows:
+        return {"source": "latest.json", "arrivals": rows}
+    rows = [r for r in remote_latest_rows() if r.get("stop_id") == stop_id]
+    return {"source": "git-data" if rows else "latest.json", "arrivals": rows}
+
+
+def git_history_rows(stop_id: str, service: str | None, days: int) -> list[dict]:
+    rows: list[dict] = []
+    seen: set[tuple] = set()
+    for r in latest_rows() + remote_latest_rows():
+        if r.get("stop_id") != stop_id or (service and r.get("service_no") != service):
+            continue
+        key = (r.get("snapshot_ts"), r.get("service_no"), r.get("seq"))
+        if key in seen:
+            continue
+        seen.add(key)
+        rows.append({
+            "snapshot_ts": r.get("snapshot_ts"), "service_no": r.get("service_no"),
+            "seq": r.get("seq"), "eta": r.get("eta"),
+            "vehicle_type": r.get("vehicle_type"), "load": r.get("load"),
+        })
+    today = datetime.now(timezone.utc).date()
+    for offset in range(days):
+        day = today - timedelta(days=offset)
+        body = fetch_remote(f"rollups/{day.isoformat()}.csv.gz", ttl=600.0)
+        if not body:
+            continue
+        try:
+            text = gzip.decompress(body).decode("utf-8")
+        except Exception:
+            continue
+        for rec in csv.DictReader(io.StringIO(text)):
+            if rec.get("stop_id") != stop_id or (service and rec.get("service_no") != service):
+                continue
+            hour = datetime.fromisoformat(rec["hour"])
+            rows.append({
+                "snapshot_ts": rec["hour"], "service_no": rec["service_no"], "seq": 1,
+                "eta": (hour + timedelta(minutes=float(rec["avg_lead_minutes"]))).isoformat(),
+                "vehicle_type": None, "load": None, "rolled_up": True,
+            })
+    rows.sort(key=lambda r: (r["snapshot_ts"] or "", r["service_no"] or "", r["seq"] or 0))
+    return rows
 
 
 @app.get("/api/stops/{stop_id}/history")
@@ -160,7 +233,8 @@ def history(
 ) -> dict:
     conn = db_conn()
     if conn is None:
-        raise HTTPException(status_code=503, detail="database not configured")
+        rows = git_history_rows(stop_id, service, days)
+        return {"source": "git-rollups", "stop_id": stop_id, "rows": rows}
     try:
         with conn.cursor() as cur:
             sql = (
@@ -239,8 +313,12 @@ def stats() -> dict:
         finally:
             conn.close()
     rows = latest_rows()
+    source = "latest.json"
+    if not rows:
+        rows = remote_latest_rows()
+        source = "git-data" if rows else "latest.json"
     return {
-        "source": "latest.json",
+        "source": source,
         "stops": len({r["stop_id"] for r in rows}),
         "services": len({r["service_no"] for r in rows}),
         "arrivals": len(rows),

@@ -1,6 +1,11 @@
 # STATE
 
 ## 2026-12-14 - PROTOTYPE DONE + proven on Supabase (main @ 8811395+)
+- UPDATE git-as-DB (Bryan decision): orphan `data` branch bootstrapped (a474103);
+  collector --merge-latest/--raw-daily gz shards, rollup_git hourly CSV.gz, backend
+  git-mode reads via raw.githubusercontent; workflows commit sharded data to the
+  data branch (monthly orphan squash). Local sim + unit tests pass. Supabase no
+  longer in Actions path; Vercel DATABASE_URL env no longer needed.
 - Collector: shard cycle 0-3 proven ≥95.9% (4,996/5,210 stops with rows; per-shard
   95.5-96.5%, ~6 min poll each at conc 8). Repopulate shard-auto run 95.7%.
 - Retention proof vs Supabase: rollup raw-days 0 → 40,871 hourly_stats rows,

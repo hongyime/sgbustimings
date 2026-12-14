@@ -180,17 +180,17 @@ def arrivals(stop_id: str) -> dict:
                 return {"source": "db", "arrivals": rows}
         finally:
             conn.close()
-    rows = [r for r in latest_rows() if r["stop_id"] == stop_id]
-    if rows:
-        return {"source": "latest.json", "arrivals": rows}
     rows = [r for r in remote_latest_rows() if r.get("stop_id") == stop_id]
-    return {"source": "git-data" if rows else "latest.json", "arrivals": rows}
+    if rows:
+        return {"source": "git-data", "arrivals": rows}
+    rows = [r for r in latest_rows() if r["stop_id"] == stop_id]
+    return {"source": "latest.json", "arrivals": rows}
 
 
 def git_history_rows(stop_id: str, service: str | None, days: int) -> list[dict]:
     rows: list[dict] = []
     seen: set[tuple] = set()
-    for r in latest_rows() + remote_latest_rows():
+    for r in remote_latest_rows() or latest_rows():
         if r.get("stop_id") != stop_id or (service and r.get("service_no") != service):
             continue
         key = (r.get("snapshot_ts"), r.get("service_no"), r.get("seq"))
@@ -312,11 +312,10 @@ def stats() -> dict:
             }
         finally:
             conn.close()
-    rows = latest_rows()
-    source = "latest.json"
+    rows = remote_latest_rows()
+    source = "git-data" if rows else "latest.json"
     if not rows:
-        rows = remote_latest_rows()
-        source = "git-data" if rows else "latest.json"
+        rows = latest_rows()
     return {
         "source": source,
         "stops": len({r["stop_id"] for r in rows}),

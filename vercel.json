@@ -1,4 +1,9 @@
 {
+  "git": {
+    "deploymentEnabled": {
+      "data": false
+    }
+  },
   "functions": {
     "api/index.py": {
       "includeFiles": "web/index.html,data/stops.json"

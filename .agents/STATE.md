@@ -70,3 +70,4 @@ collector hardened with Retry-After backoff and Actions concurrency lowered to 8
 - Workflows on data branch (group data-branch serialized): collect appends shards+latest, daily rollup_git retention, monthly orphan squash on the 1st; CI single discover step. Proof dispatch following this push.
 - Fix deployed-code shadowing: backend prefers remote git-data over local latest; fossil data/latest.json removed from repo; vercel.json disables data-branch deployments. Verifying live endpoints + shard-1 merge next.
 - rollup merge fix + unit test; dispatching collect shard=1 to prove cross-shard merge-latest on the data branch.
+- Git-as-DB PROVEN 2026-12-14: data branch @5f7ca43; collect 49300310110/49303748670/49305434902/49306885404; rollup merge 49308256835 (19,009 rows); counts 49308375077. Live sgbustimings.hong-yi.me /api/* = git-data. Open issues unchanged: GH cron slot-dropping, L390 docker host networking, ?stop= deep-link.

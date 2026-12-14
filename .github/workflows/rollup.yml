@@ -4,6 +4,11 @@ on:
   schedule:
     - cron: "23 4 * * *"
   workflow_dispatch:
+    inputs:
+      raw_days:
+        description: "Keep raw arrivals this many days (default 2; 0 forces full rollup)"
+        type: string
+        default: "2"
 
 permissions:
   contents: read
@@ -17,12 +22,13 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install -r requirements.txt
-      - name: Roll up and purge raw arrivals older than 2 days
+      - name: Roll up and purge raw arrivals
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          RAW_DAYS: ${{ inputs.raw_days || '2' }}
         run: |
           if [ -z "$DATABASE_URL" ]; then
             echo "DATABASE_URL secret not set; skipping rollup"
             exit 0
           fi
-          python scripts/rollup.py --raw-days 2
+          python scripts/rollup.py --raw-days "$RAW_DAYS"

@@ -16,8 +16,11 @@
 - Tests slice done: 10 unittest tests (9 unit + integration vs ephemeral PG)
   pass locally; e2e_check.py green vs host backend; Playwright screenshot clean.
   CI now runs unit+integration(PG service)+live smoke+backend health on push/PR.
-- Next: dispatch collect shards 0-3 + rollup(retention proof vs Supabase, note
-  raw<48h so purge is no-op until data ages) + counts proof. Watch CI first.
+- CI 49192033878 green (unit 9 + integration on PG service + live smoke +
+  backend health). rollup.yml now takes raw_days dispatch input for the
+  forced retention proof.
+- Next: CI watch on rollup commit, dispatch collect shards 0-3, counts baseline,
+  rollup raw-days 0, counts (hourly grows / arrivals purged), shard repopulate.
 - Do not stack duplicate collect runs — check `gh run list` first (concurrency group serializes).
 
 ## 2026-12-13 - scaffold + full-stack skeleton created (deliverable 06)

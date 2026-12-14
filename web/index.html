@@ -4,6 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>SG Bus Timings</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'><rect x='6' y='6' width='36' height='30' rx='6' fill='%230f7a8f'/><circle cx='15' cy='38' r='3.5' fill='%231f2935'/><circle cx='33' cy='38' r='3.5' fill='%231f2935'/></svg>" />
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
 <style>
   :root {
@@ -67,6 +68,7 @@
     <div id="serviceRow" style="margin-top:.5rem"></div>
   </section>
 </main>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script>
   const $ = (s) => document.querySelector(s);
   const mins = (iso) => Math.max(0, Math.round((new Date(iso) - Date.now()) / 60000));
@@ -87,11 +89,23 @@
     sel.innerHTML = data.stops.map((s) =>
       `<option value="${s.stopId}">${s.stopId} — ${s.name ?? ""}</option>`).join("");
     $("#sourceHint").textContent = `source: ${data.source}`;
-    if (data.stops.length) { sel.value = data.stops[0].stopId; drawMap(data.stops); await loadArrivals(sel.value); }
+    if (data.stops.length) {
+      sel.value = data.stops.some((s) => s.stopId === "54621") ? "54621" : data.stops[0].stopId;
+      drawMap(data.stops); await loadArrivals(sel.value);
+    }
   }
 
   async function loadArrivals(stopId) {
-    const data = await (await fetch(`/api/stops/${stopId}/arrivals`)).json();
+    let data;
+    try {
+      const resp = await fetch(`/api/stops/${stopId}/arrivals`);
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      data = await resp.json();
+    } catch (e) {
+      $("#arrivals").textContent = `failed to load arrivals for stop ${stopId}: ${e}`;
+      $("#serviceRow").innerHTML = "";
+      return;
+    }
     const byService = {};
     for (const r of data.arrivals) (byService[r.service_no] ||= []).push(r);
     const services = Object.keys(byService).sort();
@@ -108,7 +122,7 @@
           `<span class="badge ${mins(r.eta) <= 3 ? "soon" : ""}">${mins(r.eta)} min · ${clock(r.eta)}</span>`).join(" ");
         const meta = rows.map((r) => `${r.vehicle_type ?? "?"} / ${r.load ?? "?"}`).join(" · ");
         return `<tr><td class="service">${s}</td><td>${cells}</td><td>${meta}</td></tr>`;
-      }).join("") + `</tbody></table><div class="hint">source: ${data.source}</div>`;
+      }).join("") + `</tbody></table><div class="hint">source: ${data.source} · snapshot ${clock(data.arrivals[0].snapshot_ts)} (countdowns as of snapshot)</div>`;
     await loadChart(stopId, services[0]);
   }
 
@@ -172,6 +186,5 @@
   loadStops().catch((e) => { $("#arrivals").textContent = "failed to load stops: " + e; });
   $("#stopSelect").onchange = (e) => loadArrivals(e.target.value);
 </script>
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 </body>
 </html>

@@ -10,8 +10,11 @@
   Verified live on host-network PG :5544 + uvicorn :18081 (docker bridge data path
   broken on this host — proxy accepts TCP, forwards nothing; compose containers
   themselves healthy via docker exec).
-- Next: frontend Leaflet-order + error-state fixes, tests+CI, then dispatch
-  collect shards 0-3 + rollup + counts proof against Supabase.
+- Frontend slice done: Leaflet-before-app order, arrivals error state, default
+  54621, snapshot-time hint, favicon. Playwright e2e vs host backend :18081 —
+  board/map (5,210 markers)/chart render, 0 console errors, screenshot evidence.
+- Next: tests+CI slice, then dispatch collect shards 0-3 + rollup + counts
+  proof against Supabase.
 - Do not stack duplicate collect runs — check `gh run list` first (concurrency group serializes).
 
 ## 2026-12-13 - scaffold + full-stack skeleton created (deliverable 06)

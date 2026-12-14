@@ -251,4 +251,8 @@ def stats() -> dict:
 
 @app.get("/")
 def index() -> FileResponse:
-    return FileResponse(WEB_DIR / "index.html")
+    for candidate in (WEB_DIR / "index.html",
+                      Path(__file__).resolve().parent.parent / "web" / "index.html"):
+        if candidate.exists():
+            return FileResponse(candidate)
+    raise HTTPException(status_code=404, detail="frontend not bundled")

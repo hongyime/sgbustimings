@@ -61,3 +61,4 @@ collector hardened with Retry-After backoff and Actions concurrency lowered to 8
   template AGENTS/standards/workflows/githooks; python CI kept ours).
 - Open: `docs/research/06-sgbustimings.md` (API-ecosystem research running);
   canonical GTFS/stop-list URL (SPEC R1) gates the first all-stops cycle.
+- Vercel deploy live 2026-12-14: python catch-all function serves / + /api/*; static rewrites removed. Pending Bryan: vercel env add DATABASE_URL (production) then redeploy.

@@ -1,11 +1,7 @@
 {
-  "rewrites": [
-    { "source": "/", "destination": "/web/index.html" },
-    { "source": "/api/(.*)", "destination": "/api/index.py" }
-  ],
   "functions": {
     "api/index.py": {
-      "includeFiles": "data/stops.json"
+      "includeFiles": "web/index.html,data/stops.json"
     }
   }
 }

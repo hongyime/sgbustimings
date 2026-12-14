@@ -5,7 +5,12 @@
   (time-slot shard, full 5,210-stop cycle hourly); manual dispatch shard=all|0-3.
   Evidence: conc-8 all-stops took 23m50s, 187 HTTP 429 (run 49186268720, completed).
   Collector prints coverage=<stops with rows>/<polled>. Local live smoke 54621 OK.
-- Next: backend registry/rollup-history + frontend fixes, tests+CI, then dispatch
+- Backend slice done (7894a83+): /api/stops merges registry (5,210 w/ coords)
+  under DB rows; /history unions hourly_stats >48h; /stats counts arrivals+hourly.
+  Verified live on host-network PG :5544 + uvicorn :18081 (docker bridge data path
+  broken on this host — proxy accepts TCP, forwards nothing; compose containers
+  themselves healthy via docker exec).
+- Next: frontend Leaflet-order + error-state fixes, tests+CI, then dispatch
   collect shards 0-3 + rollup + counts proof against Supabase.
 - Do not stack duplicate collect runs — check `gh run list` first (concurrency group serializes).
 

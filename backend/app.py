@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+from datetime import timedelta
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Query
@@ -49,23 +50,54 @@ def latest_rows() -> list[dict]:
     return json.loads(path.read_text(encoding="utf-8")).get("arrivals") or []
 
 
+def registry_stops() -> dict[str, dict]:
+    path = DATA_DIR / "stops.json"
+    if not path.exists():
+        return {}
+    try:
+        entries = json.loads(path.read_text(encoding="utf-8"))
+    except Exception:
+        return {}
+    out: dict[str, dict] = {}
+    for e in entries:
+        if isinstance(e, dict) and e.get("stopId"):
+            out[str(e["stopId"])] = {
+                "stopId": str(e["stopId"]), "name": e.get("name"),
+                "lat": e.get("lat"), "lng": e.get("lng"),
+            }
+    return out
+
+
 @app.get("/health")
 def health() -> dict:
-    return {"status": "ok", "db": bool(db_conn()), "redis": bool(redis_client())}
+    conn = db_conn()
+    db_ok = conn is not None
+    if conn is not None:
+        conn.close()
+    return {"status": "ok", "db": db_ok, "redis": bool(redis_client())}
 
 
 @app.get("/api/stops")
 def stops() -> dict:
+    merged = registry_stops()
     conn = db_conn()
     if conn is not None:
         try:
             with conn.cursor() as cur:
                 cur.execute("SELECT stop_id, name, lat, lng FROM stops ORDER BY stop_id")
-                rows = [{"stopId": r[0], "name": r[1], "lat": r[2], "lng": r[3]} for r in cur.fetchall()]
-            if rows:
-                return {"source": "db", "stops": rows}
+                for r in cur.fetchall():
+                    row = {"stopId": r[0], "name": r[1], "lat": r[2], "lng": r[3]}
+                    base = merged.get(r[0])
+                    if base:
+                        for key in ("lat", "lng"):
+                            if row[key] is None:
+                                row[key] = base[key]
+                    merged[r[0]] = row
         finally:
             conn.close()
+    if merged:
+        source = "db+registry" if conn is not None else "registry"
+        return {"source": source, "stops": [merged[k] for k in sorted(merged)]}
     seen: dict[str, str | None] = {}
     for row in latest_rows():
         seen[row["stop_id"]] = row.get("stop_name")
@@ -145,7 +177,30 @@ def history(
                 }
                 for r in cur.fetchall()
             ]
-        return {"source": "db", "stop_id": stop_id, "rows": rows}
+            hourly_sql = (
+                "SELECT hour, service_no, avg_lead_minutes FROM hourly_stats "
+                "WHERE stop_id = %s AND hour >= now() - (%s || ' days')::interval "
+                "AND hour < now() - interval '48 hours' "
+            )
+            hourly_params: list = [stop_id, str(days)]
+            if service:
+                hourly_sql += "AND service_no = %s "
+                hourly_params.append(service)
+            hourly_sql += "ORDER BY hour, service_no"
+            cur.execute(hourly_sql, hourly_params)
+            for hour, service_no, avg_lead in cur.fetchall():
+                rows.append({
+                    "snapshot_ts": hour.isoformat(),
+                    "service_no": service_no,
+                    "seq": 1,
+                    "eta": (hour + timedelta(minutes=float(avg_lead))).isoformat(),
+                    "vehicle_type": None,
+                    "load": None,
+                    "rolled_up": True,
+                })
+            rows.sort(key=lambda r: (r["snapshot_ts"], r["service_no"], r["seq"]))
+        source = "db+hourly" if any(r.get("rolled_up") for r in rows) else "db"
+        return {"source": source, "stop_id": stop_id, "rows": rows}
     finally:
         conn.close()
 
@@ -162,10 +217,16 @@ def stats() -> dict:
                 services_n = cur.fetchone()[0]
                 cur.execute("SELECT MAX(snapshot_ts) FROM arrivals")
                 latest = cur.fetchone()[0]
+                cur.execute("SELECT COUNT(*) FROM arrivals")
+                arrivals_n = cur.fetchone()[0]
+                cur.execute("SELECT COUNT(*) FROM hourly_stats")
+                hourly_n = cur.fetchone()[0]
             return {
                 "source": "db",
                 "stops": stops_n,
                 "services": services_n,
+                "arrivals": arrivals_n,
+                "hourly_stats": hourly_n,
                 "latest_snapshot": latest.isoformat() if latest else None,
             }
         finally:
@@ -175,6 +236,8 @@ def stats() -> dict:
         "source": "latest.json",
         "stops": len({r["stop_id"] for r in rows}),
         "services": len({r["service_no"] for r in rows}),
+        "arrivals": len(rows),
+        "hourly_stats": 0,
         "latest_snapshot": rows[0]["snapshot_ts"] if rows else None,
     }
 

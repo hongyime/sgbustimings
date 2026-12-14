@@ -94,5 +94,11 @@ history charts.
   **Proof 2026-12-14:** shard cycle 0–3 = 95.9% of 5,210 stops with rows
   (per-shard 95.5–96.5%); forced rollup `--raw-days 0` aggregated 40,871
   hourly_stats rows and purged 53,495 raw arrivals in Supabase.
+  Pacing (2026-12-14): attempt order shuffled per run and request starts capped
+  globally (3/s in Actions) with a shared 429 cooldown — previously fixed registry
+  order starved the same tail stops every cycle. Paced shard-0 proof: errors
+  53→22→0 across runs (the paced run's 83.6% coverage is confounded by its
+  midnight-SGT timing when services wind down; judge pacing by errors= and
+  seen-at-least-once coverage, not single-cycle coverage at night).
 - Git fallback snapshots at full-network scale are large — Postgres is the intended primary store (V3 JSON is dev/fallback only).
 - Actions cron jitter (5–15 min) makes "15-min cadence" approximate — acceptable for the locked design; history timestamps are taken at fetch time, never assumed.

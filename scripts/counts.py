@@ -7,13 +7,16 @@ Run from Actions (counts.yml, manual dispatch) where the secret lives:
 from __future__ import annotations
 
 import argparse
+import csv
 import gzip
 import json
 import os
+from datetime import date, timedelta
 from pathlib import Path
 
 
-def git_counts(data_dir: Path, registry: int) -> dict:
+def git_counts(data_dir: Path, registry_ids: set[str]) -> dict:
+    registry = len(registry_ids)
     latest_path = data_dir / "latest.json"
     arrivals_rows: list = []
     latest_snapshot = None
@@ -28,10 +31,22 @@ def git_counts(data_dir: Path, registry: int) -> dict:
             shard_rows += sum(1 for line in fh if line.strip())
     rollup_files = sorted((data_dir / "rollups").glob("*.csv.gz")) if (data_dir / "rollups").exists() else []
     rollup_rows = 0
+    rollup_stops_7d: set[str] = set()
+    cutoff = date.today() - timedelta(days=7)
     for f in rollup_files:
-        with gzip.open(f, "rt", encoding="utf-8") as fh:
-            rollup_rows += max(0, sum(1 for _ in fh) - 1)
-    distinct = len({r["stop_id"] for r in arrivals_rows if r.get("stop_id")})
+        with gzip.open(f, "rt", encoding="utf-8", newline="") as fh:
+            rows = list(csv.DictReader(fh))
+            rollup_rows += len(rows)
+            try:
+                file_date = date.fromisoformat(f.name[:10])
+            except ValueError:
+                file_date = None
+            if file_date is not None and file_date >= cutoff:
+                rollup_stops_7d.update(r["stop_id"] for r in rows if r.get("stop_id"))
+    latest_stops = {r["stop_id"] for r in arrivals_rows if r.get("stop_id")}
+    distinct = len(latest_stops)
+    seen = latest_stops | rollup_stops_7d
+    never_seen = sorted(registry_ids - seen) if registry_ids else []
     return {
         "mode": "git",
         "stops": distinct,
@@ -43,6 +58,11 @@ def git_counts(data_dir: Path, registry: int) -> dict:
         "rollup_files": [f.name for f in rollup_files],
         "latest_snapshot": latest_snapshot,
         "distinct_stops_last_75min": distinct,
+        "distinct_stops_rollups_7d": len(rollup_stops_7d),
+        "seen_at_least_once_7d": len(seen),
+        "seen_coverage_7d_pct": round(100.0 * len(seen) / registry, 1) if registry else None,
+        "never_seen_count": len(never_seen),
+        "never_seen_stops": never_seen,
         "registry_stops": registry,
         "recent_coverage_pct": round(100.0 * distinct / registry, 1) if registry else None,
     }
@@ -55,9 +75,16 @@ def main() -> None:
     args = parser.parse_args()
 
     stops_path = Path(os.environ.get("STOPS_FILE", "data/stops.json"))
-    registry = len(json.loads(stops_path.read_text(encoding="utf-8"))) if stops_path.exists() else 0
+    registry_ids: set[str] = set()
+    if stops_path.exists():
+        for entry in json.loads(stops_path.read_text(encoding="utf-8")):
+            if isinstance(entry, dict) and entry.get("stopId"):
+                registry_ids.add(str(entry["stopId"]))
+            elif isinstance(entry, str):
+                registry_ids.add(entry)
+    registry = len(registry_ids)
     if args.data_dir is not None:
-        print(json.dumps(git_counts(args.data_dir, registry), indent=2))
+        print(json.dumps(git_counts(args.data_dir, registry_ids), indent=2))
         return
 
     url = os.environ.get("DATABASE_URL", "")

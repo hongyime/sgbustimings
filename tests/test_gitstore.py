@@ -11,6 +11,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 
 from collector import append_shard_gz, merge_rows  # noqa: E402
 from rollup_git import aggregate, merge_agg, read_shard  # noqa: E402
+from counts import git_counts  # noqa: E402
 
 
 def row(stop="54621", svc="71", snap="2026-12-14T04:05:00+00:00", eta="2026-12-14T04:15:00+00:00"):
@@ -108,6 +109,33 @@ class RollupGitMainTests(unittest.TestCase):
             lines = gzip.open(rollup, "rt").read().strip().splitlines()
             self.assertEqual(len(lines), 2)  # header + 1 row
             self.assertTrue(today_file.exists())
+
+
+class GitCountsSeenTests(unittest.TestCase):
+    def _write_rollup(self, path, rows):
+        text = "stop_id,service_no,hour,samples,avg_lead_minutes,max_lead_minutes\n" + "".join(
+            f"{s},{v},{h},1,5.0,6.0\n" for s, v, h in rows)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(gzip.compress(text.encode("utf-8")))
+
+    def test_seen_union_and_never_seen_excludes_old_rollup(self):
+        from datetime import date
+
+        with tempfile.TemporaryDirectory() as td:
+            data_dir = Path(td)
+            (data_dir / "latest.json").write_text(
+                json.dumps({"arrivals": [row()]}), encoding="utf-8")
+            today = date.today().isoformat()
+            self._write_rollup(data_dir / "rollups" / f"{today}.csv.gz",
+                               [("54621", "71", f"{today}T04:00:00+00:00"),
+                                ("01012", "10", f"{today}T04:00:00+00:00")])
+            self._write_rollup(data_dir / "rollups" / "2020-01-01.csv.gz",
+                               [("99999", "99", "2020-01-01T04:00:00+00:00")])
+            out = git_counts(data_dir, {"54621", "01012", "99999", "88888"})
+            self.assertEqual(out["seen_at_least_once_7d"], 2)
+            self.assertEqual(out["distinct_stops_rollups_7d"], 2)
+            self.assertEqual(out["never_seen_stops"], ["88888", "99999"])
+            self.assertEqual(out["hourly_stats"], 3)
 
 
 if __name__ == "__main__":

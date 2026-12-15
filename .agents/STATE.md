@@ -11,10 +11,13 @@
   squash verify step; README/SPEC/.env.example updated to match. Spec: .omo/plans/ (v2).
 - Verified: 28 unittest OK in pinned venv (1 PG integration skipped, no TEST_DATABASE_URL);
   py_compile OK; local uvicorn+e2e_check OK (:18081, health git_data:true, source=git-data).
-- OPERATOR BLOCKERS: DATABASE_URL unset in this env. To activate PG hot store set GH Actions
-  secret + `vercel env add DATABASE_URL production`. Fresh-start rows (NOT executed, no creds):
-  `DELETE FROM hourly_stats; DELETE FROM arrivals;` keeps stops/services dimensions.
-- Next: operator secrets/row-delete, watch CI on main + live source fields after Vercel deploy.
+- ACTIVATED 2026-12-15: GH Actions DATABASE_URL refreshed + Vercel production env set and
+  redeployed (dpl_DbPXfooqN3Bi746fm2bqg8xMsbJM); rows wiped (hourly_stats 40,871 + arrivals
+  9,882 deleted, stops/services dims kept, DB 21MB -> 17MB after vacuum); collect shard0
+  dispatch 49465458347 dual-wrote 4,948 fresh arrivals. Live: /health db:true, /api/stats
+  source=db. hourly_stats stays 0 until daily pg-hourly aggregates raw older than 2d.
+- Next: watch */15 dual-writes + daily pg-hourly 90d prune; rotate Supabase DB password and
+  every token pasted in chat (both exposed in transcript 2026-12-15).
 
 ## 2026-12-14 - PROTOTYPE DONE + proven on Supabase (main @ 8811395+)
 - UPDATE git-as-DB (Bryan decision): orphan `data` branch bootstrapped (a474103);

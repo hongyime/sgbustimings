@@ -6,9 +6,8 @@ Default source (no key, updated by BusRouter SG from LTA DataMall):
   -> [{"BusStopCode": "54621", "RoadName": ..., "Description": <name>, "Latitude": ..., "Longitude": ...}]
 
 Alternative: --source gtfs --url <gtfs.zip> reads stops.txt from a GTFS zip
-(stop_code preferred as stopId). Canonical LTA DataMall BusStops API
-(datamall2.mytransport.sg/ltaodataservice/BusStops) needs a free AccountKey;
-use --source datamall --url <url> --account-key <key> if you prefer first-party.
+(stop_code preferred as stopId). There is no DataMall source: the LTA DataMall
+BusStops API needs an AccountKey and is deliberately not implemented here.
 Output entries: {"stopId": ..., "name": ..., "lat": ..., "lng": ...}
 """
 from __future__ import annotations

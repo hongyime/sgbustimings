@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
-from collector import Pacer, load_stops, rows_for, shard_of  # noqa: E402
+from collector import ContractError, Pacer, extract_stop_json, load_stops, rows_for, shard_of  # noqa: E402
 
 TS = "2026-12-14T08:50:00+00:00"
 
@@ -96,6 +96,26 @@ class PacerTests(unittest.TestCase):
         start = time.monotonic()
         pacer.wait_turn()
         self.assertGreaterEqual(time.monotonic() - start, 0.25)
+
+
+class ContractTests(unittest.TestCase):
+    def payload(self, doc):
+        return {"result": {"data": {"json": doc}}}
+
+    def test_valid_payload_passes(self):
+        self.assertEqual(extract_stop_json(self.payload(sample_stop()))["busStopCode"], "54621")
+
+    def test_missing_envelope_raises(self):
+        with self.assertRaises(ContractError):
+            extract_stop_json({"result": {}})
+
+    def test_services_not_a_list_raises(self):
+        with self.assertRaises(ContractError):
+            extract_stop_json(self.payload({"services": {"71": {}}}))
+
+    def test_arrivals_not_an_object_raises(self):
+        with self.assertRaises(ContractError):
+            extract_stop_json(self.payload({"services": [{"arrivals": ["next"]}]}))
 
 
 if __name__ == "__main__":

@@ -48,8 +48,10 @@ history charts.
   (Bryan): git-as-DB** — collector appends gz shards + merged `latest.json` to the orphan
   `data` branch (`shards/<date>.jsonl.gz`, raw 48h → `rollups/<date>.csv.gz` hourly via
   `scripts/rollup_git.py`, monthly orphan squash bounds history); backend reads via
-  `raw.githubusercontent.com` when no `DATABASE_URL`. Postgres/Supabase path retained for
-  local dev only (compose); Actions no longer writes to it. No GHCR publishing (local builds).
+  `raw.githubusercontent.com` when no `DATABASE_URL`. Revised 2026-12-15: Postgres/Supabase
+  reinstated as a **bounded 90-day hourly hot store** (optional `DATABASE_URL` secret,
+  `scripts/rollup.py` prunes hourly_stats daily); git rollups remain the forever archive.
+  No GHCR publishing (local builds).
 
 ## Invariants
 
@@ -67,7 +69,7 @@ history charts.
 - T4: Frontend (teal theme, bus icon, board + history chart + Leaflet network map) — `web/index.html` (done)
 - T5: Actions collector cron (15 min, DB-secret aware JSON fallback) — `.github/workflows/collect.yml` (done)
 - T6: Research doc 06 — `docs/research/06-sgbustimings.md` (done 2026-12-13)
-- T7: Retention tiers — `scripts/rollup.py` + daily workflow: seq=1 raw 48h hot, hourly rollups kept indefinitely (done; Supabase free tier outgrown in weeks at full scale — upgrade or self-host PG on L390 via Tailscale GitHub Action, see doc 06)
+- T7: Retention tiers — git rollups kept forever (`scripts/rollup_git.py`); PG hourly bounded to 90d with daily prune (`scripts/rollup.py --hourly-days`, bounds Supabase free-tier growth that doc 06 flagged as 'weeks, not months' under keep-forever PG)
 - R1: Canonical stop-list source — RESOLVED 2026-12-13: BusRouter public JSON (no key); DataMall BusStops API remains the first-party alternative if a free AccountKey is ever registered
 
 ## Verification

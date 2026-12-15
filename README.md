@@ -8,10 +8,12 @@ extended to a full stack (Postgres + Redis + backend API + frontend) per `SPEC.m
 ## Architecture
 
 ```
-GitHub Actions (cron */15) ──▶ scripts/collector.py ──▶ Postgres (arrivals history)
-                                   │                      ▲
-                                   └──▶ data/latest.json  │ (fallback when no DATABASE_URL)
-Redis ◀── backend (FastAPI, backend/app.py) ──▶ web/index.html (bus.gov.sg teal theme)
+GitHub Actions (cron */15) ──▶ scripts/collector.py ──▶ git `data` branch (FOREVER archive:
+                                   gz shards -> hourly rollups, never pruned, monthly squash)
+                                   └─▶ Postgres hourly hot store (BOUNDED 90d, optional,
+                                       only when DATABASE_URL secret is set; pruned daily)
+Redis (cache-only) ◀── backend (FastAPI, backend/app.py) ──▶ web/index.html (teal theme)
+Backend read order: Redis cache -> Postgres (if configured) -> git-data -> local files.
 ```
 
 - **Source API:** `GET https://www.bus.gov.sg/api/trpc/bus.getArrivals?input={"json":{"stopId":"<id>"}}`
@@ -23,10 +25,14 @@ Redis ◀── backend (FastAPI, backend/app.py) ──▶ web/index.html (bus.
 - **Stop registry:** `scripts/bootstrap_stops.py` defaults to BusRouter SG's public DataMall
   mirror (no key needed; 5,210 stops live-verified) → `data/stops.json`. GTFS zip also
   supported via `--source gtfs --url ...`. `data/stops.sample.json` is a one-stop fixture.
-- **Database:** Postgres 16 (`db/schema.sql`): `stops`, `services`, `arrivals` (snapshot_ts,
-  stop, service, seq, eta, vehicle_type, load) + `hourly_stats` rollups. **Redis** caches
-  latest arrivals per stop (15 min TTL). Retention keeps everything in tiers: raw 48h hot →
-  hourly aggregates kept (`scripts/rollup.py`, daily); see SPEC/doc 06 for storage math.
+- **Storage:** the git `data` branch is the forever archive — gzipped day-shards
+  (`shards/<date>.jsonl.gz`, raw kept 2 days) rolled into `rollups/<date>.csv.gz` hourly
+  aggregates that are **never pruned** (`scripts/rollup_git.py`, daily; monthly orphan
+  squash bounds git pack size, not data). Postgres 16 (`db/schema.sql`) is an optional
+  **bounded 90-day** hourly hot store for fast queries: when `DATABASE_URL` is set the
+  collector dual-writes and `scripts/rollup.py` prunes `hourly_stats` older than
+  `PG_HOURLY_RETENTION_DAYS` (default 90) so it stays inside free-tier-sized limits.
+  **Redis** is cache-only (latest arrivals per stop, 15 min TTL), never a store of record.
 - **Backend:** FastAPI (`backend/app.py`): `/health`, `/api/stops`, `/api/stops/{id}/arrivals`,
   `/api/stops/{id}/history`, `/api/stats`. Falls back to `data/latest.json` when DB is empty.
 - **Frontend:** single-page `web/index.html` in bus.gov.sg's teal palette (#0F7A8F family)
@@ -51,9 +57,10 @@ python scripts/bootstrap_stops.py   # fetch all stops (BusRouter, no key)
 
 ## GitHub Actions collector
 
-`.github/workflows/collect.yml` runs every 15 minutes. Set the `DATABASE_URL` secret
-(hosted Postgres, e.g. Neon/Supabase free tier) for history storage; without it the
-workflow falls back to committing `data/latest.json` + `data/stops.json` snapshots.
+`.github/workflows/collect.yml` runs every 15 minutes and commits shards to the `data`
+branch (the forever archive). Optionally set the `DATABASE_URL` secret (hosted Postgres,
+e.g. Supabase) to enable the bounded 90-day hourly hot store (`rollup.yml` pg-hourly job);
+without it everything still works in git-only mode. See `.env.example` for variable names.
 
 Full research notes: `docs/research/06-sgbustimings.md` (filled in once API-ecosystem
 research lands); product spec: `SPEC.md`.

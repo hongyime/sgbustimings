@@ -1,5 +1,21 @@
 # STATE
 
+## 2026-12-15 - Full-send v2: forever git archive + bounded 90d PG hot store
+- Decisions (Bryan Q&A): git rollups = forever archive, never prune; Supabase/Postgres =
+  bounded hourly hot store pruned to PG_HOURLY_RETENTION_DAYS (default 90, rollup.py
+  --hourly-days); Redis cache-only expanded to git path; API days cap stays 90, UI asks 7.
+- Landed: backend empty-DB fallthrough (history/stats), stats max snapshot, logging +
+  /health git_data, Redis singleton+ping; collector contract validation + PK dedup;
+  frontend esc()/Leaflet SRI/stop filter/clustered map; pinned deps + requirements-dev;
+  workflows: collector DATABASE_URL env passthrough, pg-hourly job (skip-if-empty),
+  squash verify step; README/SPEC/.env.example updated to match. Spec: .omo/plans/ (v2).
+- Verified: 28 unittest OK in pinned venv (1 PG integration skipped, no TEST_DATABASE_URL);
+  py_compile OK; local uvicorn+e2e_check OK (:18081, health git_data:true, source=git-data).
+- OPERATOR BLOCKERS: DATABASE_URL unset in this env. To activate PG hot store set GH Actions
+  secret + `vercel env add DATABASE_URL production`. Fresh-start rows (NOT executed, no creds):
+  `DELETE FROM hourly_stats; DELETE FROM arrivals;` keeps stops/services dimensions.
+- Next: operator secrets/row-delete, watch CI on main + live source fields after Vercel deploy.
+
 ## 2026-12-14 - PROTOTYPE DONE + proven on Supabase (main @ 8811395+)
 - UPDATE git-as-DB (Bryan decision): orphan `data` branch bootstrapped (a474103);
   collector --merge-latest/--raw-daily gz shards, rollup_git hourly CSV.gz, backend

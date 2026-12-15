@@ -65,7 +65,7 @@ class CollectorDbIntegrationTests(unittest.TestCase):
 
         subprocess.run(
             [sys.executable, str(ROOT / "scripts" / "rollup.py"), "--raw-days", "2",
-             "--database-url", DB_URL],
+             "--hourly-days", "90", "--database-url", DB_URL],
             check=True, capture_output=True, text=True,
         )
 
@@ -80,6 +80,24 @@ class CollectorDbIntegrationTests(unittest.TestCase):
                 self.assertAlmostEqual(max_lead, 20.0)
                 cur.execute("SELECT COUNT(*) FROM arrivals")
                 self.assertEqual(cur.fetchone()[0], 1)  # fresh row kept, old purged
+
+        with psycopg.connect(DB_URL) as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "INSERT INTO hourly_stats(stop_id, service_no, hour, samples, "
+                    "avg_lead_minutes, max_lead_minutes) VALUES (%s, %s, %s, 1, 5, 5)",
+                    ("54621", "71", now - timedelta(days=100)),
+                )
+            conn.commit()
+        subprocess.run(
+            [sys.executable, str(ROOT / "scripts" / "rollup.py"), "--raw-days", "2",
+             "--hourly-days", "90", "--database-url", DB_URL],
+            check=True, capture_output=True, text=True,
+        )
+        with psycopg.connect(DB_URL) as conn:
+            with conn.cursor() as cur:
+                cur.execute("SELECT COUNT(*) FROM hourly_stats")
+                self.assertEqual(cur.fetchone()[0], 1)  # 100d-old pruned, bounded store
 
         try:
             from fastapi.testclient import TestClient

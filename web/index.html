@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>SG Bus Timings</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'><rect x='6' y='6' width='36' height='30' rx='6' fill='%230f7a8f'/><circle cx='15' cy='38' r='3.5' fill='%231f2935'/><circle cx='33' cy='38' r='3.5' fill='%231f2935'/></svg>" />
-<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
 <style>
   :root {
     --teal: #0f7a8f; --teal-2: #3b92a3; --teal-light: #6caebb;
@@ -53,6 +53,7 @@
     <label>Bus stop
       <select id="stopSelect"><option value="">Loading stops…</option></select>
     </label>
+    <input id="stopFilter" type="search" placeholder="Filter stops…" aria-label="Filter stops" />
     <span class="hint" id="sourceHint"></span>
     <div id="arrivals" style="margin-top:.75rem">Pick a stop to see live arrivals.</div>
   </section>
@@ -68,11 +69,13 @@
     <div id="serviceRow" style="margin-top:.5rem"></div>
   </section>
 </main>
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
 <script>
   const $ = (s) => document.querySelector(s);
   const mins = (iso) => Math.max(0, Math.round((new Date(iso) - Date.now()) / 60000));
   const clock = (iso) => new Date(iso).toLocaleTimeString("en-SG", { hour: "2-digit", minute: "2-digit" });
+  const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  let allStops = [];
 
   async function loadStats() {
     try {
@@ -89,11 +92,19 @@
     history.replaceState(null, "", url);
   }
 
+  function renderStopOptions(stops) {
+    const sel = $("#stopSelect");
+    const prev = sel.value;
+    sel.innerHTML = stops.map((s) =>
+      `<option value="${esc(s.stopId)}">${esc(s.stopId)} — ${esc(s.name ?? "")}</option>`).join("");
+    if (stops.some((s) => s.stopId === prev)) sel.value = prev;
+  }
+
   async function loadStops() {
     const data = await (await fetch("/api/stops")).json();
     const sel = $("#stopSelect");
-    sel.innerHTML = data.stops.map((s) =>
-      `<option value="${s.stopId}">${s.stopId} — ${s.name ?? ""}</option>`).join("");
+    allStops = data.stops;
+    renderStopOptions(data.stops);
     $("#sourceHint").textContent = `source: ${data.source}`;
     if (data.stops.length) {
       const wanted = new URLSearchParams(location.search).get("stop");
@@ -118,7 +129,7 @@
     for (const r of data.arrivals) (byService[r.service_no] ||= []).push(r);
     const services = Object.keys(byService).sort();
     $("#serviceRow").innerHTML = services.map((s) =>
-      `<button data-service="${s}" style="margin-right:.4rem">${s}</button>`).join(" ");
+      `<button data-service="${esc(s)}" style="margin-right:.4rem">${esc(s)}</button>`).join(" ");
     document.querySelectorAll("#serviceRow button").forEach((b) =>
       b.onclick = () => loadChart(stopId, b.dataset.service));
     if (!services.length) { $("#arrivals").textContent = "No arrivals recorded yet for this stop."; return; }
@@ -128,8 +139,8 @@
         const rows = byService[s].sort((a, b) => a.seq - b.seq);
         const cells = rows.map((r) =>
           `<span class="badge ${mins(r.eta) <= 3 ? "soon" : ""}">${mins(r.eta)} min · ${clock(r.eta)}</span>`).join(" ");
-        const meta = rows.map((r) => `${r.vehicle_type ?? "?"} / ${r.load ?? "?"}`).join(" · ");
-        return `<tr><td class="service">${s}</td><td>${cells}</td><td>${meta}</td></tr>`;
+        const meta = rows.map((r) => `${esc(r.vehicle_type ?? "?")} / ${esc(r.load ?? "?")}`).join(" · ");
+        return `<tr><td class="service">${esc(s)}</td><td>${cells}</td><td>${meta}</td></tr>`;
       }).join("") + `</tbody></table><div class="hint">source: ${data.source} · snapshot ${clock(data.arrivals[0].snapshot_ts)} (countdowns as of snapshot)</div>`;
     await loadChart(stopId, services[0]);
   }
@@ -181,18 +192,43 @@
     }
     window._layer.clearLayers();
     const pts = stops.filter((s) => s.lat != null && s.lng != null);
-    hint.textContent = `${pts.length} stops with coordinates — click a pin to load that stop.`;
+    const groups = new Map();
     for (const s of pts) {
-      L.circleMarker([s.lat, s.lng], { radius: 3, color: "#0f7a8f", fillOpacity: 0.7 })
+      const key = `${s.lat.toFixed(2)},${s.lng.toFixed(2)}`;
+      (groups.get(key) || groups.set(key, []).get(key)).push(s);
+    }
+    hint.textContent = `${pts.length} stops with coordinates clustered into ${groups.size} pins — click a cluster to zoom in, a single pin to load that stop.`;
+    for (const g of groups.values()) {
+      const first = g[0];
+      L.circleMarker([first.lat, first.lng], { radius: g.length > 1 ? 6 : 3, color: "#0f7a8f", fillOpacity: 0.7 })
         .addTo(window._layer)
-        .on("click", () => { document.getElementById("stopSelect").value = s.stopId; setStopParam(s.stopId); loadArrivals(s.stopId); })
-        .bindTooltip(`${s.stopId} ${s.name ?? ""}`);
+        .on("click", () => {
+          if (g.length === 1) {
+            document.getElementById("stopSelect").value = first.stopId;
+            setStopParam(first.stopId); loadArrivals(first.stopId);
+          } else {
+            window._map.setView([first.lat, first.lng], Math.min(18, (window._map.getZoom() || 11) + 2));
+          }
+        })
+        .bindTooltip(g.length === 1 ? `${esc(first.stopId)} ${esc(first.name ?? "")}` : `${g.length} stops`);
     }
   }
 
   loadStats();
   loadStops().catch((e) => { $("#arrivals").textContent = "failed to load stops: " + e; });
   $("#stopSelect").onchange = (e) => { setStopParam(e.target.value); loadArrivals(e.target.value); };
+  $("#stopFilter").addEventListener("input", (e) => {
+    const q = e.target.value.toLowerCase();
+    const filtered = q
+      ? allStops.filter((s) => String(s.stopId).toLowerCase().includes(q) || (s.name ?? "").toLowerCase().includes(q))
+      : allStops;
+    renderStopOptions(filtered);
+    if (filtered.length) {
+      $("#stopSelect").value = filtered[0].stopId;
+      setStopParam(filtered[0].stopId);
+      loadArrivals(filtered[0].stopId);
+    }
+  });
 </script>
 </body>
 </html>

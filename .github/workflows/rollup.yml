@@ -57,3 +57,23 @@ jobs:
           git -C data-live commit -m "data: monthly squash $(date -u +%F)"
           git -C data-live push --force origin squashed:data
           echo "squashed data branch"
+      - name: Verify data tree intact
+        run: |
+          test -s data-live/latest.json
+          ls data-live/shards data-live/rollups
+          python scripts/counts.py --data-dir data-live
+
+  pg-hourly:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - name: PG hourly rollup + bounded prune (skip if no DATABASE_URL secret)
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          if [ -z "$DATABASE_URL" ]; then echo "DATABASE_URL secret not set; skipping PG hourly job"; exit 0; fi
+          python scripts/rollup.py --raw-days 2 --hourly-days ${PG_HOURLY_RETENTION_DAYS:-90}

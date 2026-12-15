@@ -66,6 +66,23 @@ class Pacer:
             self._cooldown_until = max(self._cooldown_until, time.monotonic() + seconds)
 
 
+class ContractError(RuntimeError):
+    """Upstream payload shape changed; distinct from transient HTTP errors."""
+
+
+def extract_stop_json(payload: dict) -> dict:
+    try:
+        data = payload["result"]["data"]["json"]  # type: ignore[index]
+    except (KeyError, TypeError) as exc:
+        raise ContractError(f"missing result.data.json: {exc!r}") from exc
+    if not isinstance(data, dict) or not isinstance(data.get("services") or [], list):
+        raise ContractError("result.data.json shape changed: services not a list")
+    for svc in data.get("services") or []:
+        if not isinstance(svc, dict) or not isinstance(svc.get("arrivals") or {}, dict):
+            raise ContractError("service entry shape changed: arrivals not an object")
+    return data
+
+
 def fetch_stop(stop_id: str, pacer: Pacer | None = None) -> dict:
     qs = urllib.parse.urlencode({"input": json.dumps({"json": {"stopId": stop_id}})})
     url = f"{API}?{qs}"
@@ -77,7 +94,7 @@ def fetch_stop(stop_id: str, pacer: Pacer | None = None) -> dict:
             req = urllib.request.Request(url, headers=HEADERS)
             with urllib.request.urlopen(req, timeout=20) as resp:
                 payload = json.loads(resp.read().decode("utf-8"))
-            return payload["result"]["data"]["json"]
+            return extract_stop_json(payload)
         except urllib.error.HTTPError as exc:
             last_err = exc
             if exc.code == 429:
@@ -165,17 +182,31 @@ def insert_db(rows: list[dict], stops_meta: dict[str, dict] | None = None) -> No
     import psycopg  # optional dep, only when DATABASE_URL is set
 
     stops_meta = stops_meta or {}
-    stops = {
-        (
-            r["stop_id"],
-            r["stop_name"],
-            stops_meta.get(r["stop_id"], {}).get("lat"),
-            stops_meta.get(r["stop_id"], {}).get("lng"),
-        )
-        for r in rows
-        if r["stop_id"]
-    }
-    services = {(r["service_no"], r["origin"], r["destination"]) for r in rows if r["service_no"]}
+    stops_by_id: dict[str, list] = {}
+    for r in rows:
+        if not r["stop_id"]:
+            continue
+        meta = stops_meta.get(r["stop_id"], {})
+        cur = stops_by_id.setdefault(
+            r["stop_id"], [r["stop_id"], r["stop_name"], meta.get("lat"), meta.get("lng")])
+        if cur[1] is None:
+            cur[1] = r["stop_name"]
+        if cur[2] is None:
+            cur[2] = meta.get("lat")
+        if cur[3] is None:
+            cur[3] = meta.get("lng")
+    stops = [tuple(v) for v in stops_by_id.values()]
+    services_by_no: dict[str, list] = {}
+    for r in rows:
+        if not r["service_no"]:
+            continue
+        cur = services_by_no.setdefault(
+            r["service_no"], [r["service_no"], r["origin"], r["destination"]])
+        if cur[1] is None:
+            cur[1] = r["origin"]
+        if cur[2] is None:
+            cur[2] = r["destination"]
+    services = [tuple(v) for v in services_by_no.values()]
     with psycopg.connect(os.environ["DATABASE_URL"]) as conn:
         with conn.cursor() as cur:
             cur.executemany(
@@ -235,11 +266,15 @@ def main() -> None:
     pacer = Pacer(args.rate_per_sec)
     rows: list[dict] = []
     errors = 0
+    contract_errors = 0
     with ThreadPoolExecutor(max_workers=args.concurrency) as pool:
         futures = {pool.submit(fetch_stop, sid, pacer): sid for sid in stop_ids}
         for fut in as_completed(futures):
             try:
                 rows.extend(rows_for(fut.result(), snapshot_ts, seqs))
+            except ContractError as exc:
+                contract_errors += 1
+                print(f"CONTRACT {futures[fut]}: {exc}", file=__import__("sys").stderr)
             except Exception as exc:  # noqa: BLE001 - counted, run continues
                 errors += 1
                 print(f"WARN {futures[fut]}: {exc}", file=__import__("sys").stderr)
@@ -247,6 +282,10 @@ def main() -> None:
     args.data_dir.mkdir(parents=True, exist_ok=True)
     stops_with_rows = len({r["stop_id"] for r in rows if r["stop_id"]})
     coverage_pct = round(100.0 * stops_with_rows / len(stop_ids), 1) if stop_ids else 0.0
+    if contract_errors and contract_errors == len(stop_ids):
+        raise SystemExit(
+            f"upstream contract changed on all {contract_errors} stops; "
+            "refusing to overwrite latest.json with an empty snapshot")
     latest_rows = rows
     if args.merge_latest:
         existing = args.data_dir / "latest.json"
@@ -278,7 +317,7 @@ def main() -> None:
     if os.environ.get("DATABASE_URL"):
         insert_db(rows, stops_meta)
         print("db: inserted")
-    print(f"stops={len(stop_ids)} rows={len(rows)} errors={errors} "
+    print(f"stops={len(stop_ids)} rows={len(rows)} errors={errors} contract_errors={contract_errors} "
           f"coverage={stops_with_rows}/{len(stop_ids)} ({coverage_pct}%) snapshot={snapshot_ts}")
 
 

@@ -32,6 +32,31 @@ def tearDownModule():
             os.environ[key] = value
 
 
+class _FakeCursor:
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def execute(self, sql, params=None):
+        pass
+
+    def fetchall(self):
+        return []
+
+    def fetchone(self):
+        return (0,)
+
+
+class _FakeConn:
+    def cursor(self):
+        return _FakeCursor()
+
+    def close(self):
+        pass
+
+
 def make_row(stop="54621", svc="71", snap="2026-12-14T13:44:14+00:00",
              eta="2026-12-14T13:50:14+00:00"):
     return {"snapshot_ts": snap, "stop_id": stop, "stop_name": "Blk 223",
@@ -68,6 +93,25 @@ class BackendFallbackTests(unittest.TestCase):
         out = backend_app.arrivals("54621")
         self.assertEqual(out["source"], "latest.json")
         self.assertEqual(len(out["arrivals"]), 1)
+
+    def test_stats_latest_snapshot_is_max_not_first(self):
+        backend_app.remote_latest_rows = lambda: [
+            make_row(snap="2026-12-14T01:00:00+00:00"),
+            make_row(snap="2026-12-14T22:17:06+00:00")]
+        backend_app.latest_rows = lambda: []
+        self.assertEqual(backend_app.stats()["latest_snapshot"], "2026-12-14T22:17:06+00:00")
+
+    def test_history_and_stats_fall_through_when_db_empty(self):
+        backend_app.db_conn = lambda: _FakeConn()
+        backend_app.remote_latest_rows = lambda: [make_row()]
+        backend_app.latest_rows = lambda: []
+        backend_app.fetch_remote = lambda path, ttl=300.0: None
+        hist = backend_app.history("54621", None, 7)
+        self.assertEqual(hist["source"], "git-rollups")
+        self.assertEqual(len(hist["rows"]), 1)
+        stats = backend_app.stats()
+        self.assertEqual(stats["source"], "git-data")
+        self.assertEqual(stats["arrivals"], 1)
 
     def test_stats_prefers_remote(self):
         backend_app.remote_latest_rows = lambda: [

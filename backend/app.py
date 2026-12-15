@@ -4,6 +4,7 @@ import csv
 import gzip
 import io
 import json
+import logging
 import os
 import time
 import urllib.error
@@ -25,6 +26,8 @@ except ImportError:  # pragma: no cover
     redis = None  # type: ignore[assignment]
 
 app = FastAPI(title="sgbustimings")
+logger = logging.getLogger("sgbustimings")
+logging.basicConfig(level=os.environ.get("LOG_LEVEL", "INFO"))
 DB_URL = os.environ.get("DATABASE_URL", "")
 REDIS_URL = os.environ.get("REDIS_URL", "")
 DATA_DIR = Path(os.environ.get("DATA_DIR", "/app/data"))
@@ -41,7 +44,8 @@ def fetch_remote(path: str, ttl: float = 300.0) -> bytes | None:
     try:
         with urllib.request.urlopen(f"{DATA_RAW_BASE}/{path}", timeout=20) as resp:
             body = resp.read()
-    except Exception:
+    except Exception as exc:
+        logger.warning("remote fetch failed path=%s err=%s", path, type(exc).__name__)
         return None
     _remote_cache[path] = (time.time(), body)
     return body
@@ -53,7 +57,8 @@ def remote_latest_rows() -> list[dict]:
         return []
     try:
         return json.loads(body.decode("utf-8")).get("arrivals") or []
-    except Exception:
+    except Exception as exc:
+        logger.warning("remote latest parse failed err=%s", type(exc).__name__)
         return []
 
 
@@ -62,17 +67,38 @@ def db_conn():
         return None
     try:
         return psycopg.connect(DB_URL)
-    except Exception:
+    except Exception as exc:
+        logger.warning("database connect failed err=%s", type(exc).__name__)
         return None
+
+
+_redis_client = None
+_redis_tried = False
 
 
 def redis_client():
+    global _redis_client, _redis_tried
+    if _redis_tried:
+        return _redis_client
+    _redis_tried = True
     if redis is None or not REDIS_URL:
         return None
     try:
-        return redis.from_url(REDIS_URL, decode_responses=True)
-    except Exception:
+        _redis_client = redis.from_url(
+            REDIS_URL, decode_responses=True, socket_connect_timeout=2, socket_timeout=2)
+        return _redis_client
+    except Exception as exc:
+        logger.warning("redis client failed err=%s", type(exc).__name__)
         return None
+
+
+def _cache_arrivals(client, stop_id: str, rows: list[dict]) -> None:
+    if client is None:
+        return
+    try:
+        client.setex(f"stop:{stop_id}:latest", 900, json.dumps(rows))
+    except Exception as exc:
+        logger.warning("redis cache set failed stop=%s err=%s", stop_id, type(exc).__name__)
 
 
 def latest_rows() -> list[dict]:
@@ -95,7 +121,8 @@ def registry_stops() -> dict[str, dict]:
         return {}
     try:
         entries = json.loads(path.read_text(encoding="utf-8"))
-    except Exception:
+    except Exception as exc:
+        logger.warning("registry stops parse failed err=%s", type(exc).__name__)
         return {}
     out: dict[str, dict] = {}
     for e in entries:
@@ -107,13 +134,27 @@ def registry_stops() -> dict[str, dict]:
     return out
 
 
+def _git_ok() -> bool:
+    hit = _remote_cache.get("latest.json")
+    if hit and time.time() - hit[0] < 120:
+        return True
+    return bool(remote_latest_rows())
+
+
 @app.get("/health")
 def health() -> dict:
     conn = db_conn()
     db_ok = conn is not None
     if conn is not None:
         conn.close()
-    return {"status": "ok", "db": db_ok, "redis": bool(redis_client())}
+    redis_ok = False
+    client = redis_client()
+    if client is not None:
+        try:
+            redis_ok = bool(client.ping())
+        except Exception as exc:
+            logger.warning("redis ping failed err=%s", type(exc).__name__)
+    return {"status": "ok", "db": db_ok, "redis": redis_ok, "git_data": _git_ok()}
 
 
 @app.get("/api/stops")
@@ -175,15 +216,16 @@ def arrivals(stop_id: str) -> dict:
                     for r in cur.fetchall()
                 ]
             if rows:
-                if client is not None:
-                    client.setex(f"stop:{stop_id}:latest", 900, json.dumps(rows))
+                _cache_arrivals(client, stop_id, rows)
                 return {"source": "db", "arrivals": rows}
         finally:
             conn.close()
     rows = [r for r in remote_latest_rows() if r.get("stop_id") == stop_id]
     if rows:
+        _cache_arrivals(client, stop_id, rows)
         return {"source": "git-data", "arrivals": rows}
-    rows = [r for r in latest_rows() if r["stop_id"] == stop_id]
+    rows = [r for r in latest_rows() if r.get("stop_id") == stop_id]
+    _cache_arrivals(client, stop_id, rows)
     return {"source": "latest.json", "arrivals": rows}
 
 
@@ -210,7 +252,8 @@ def git_history_rows(stop_id: str, service: str | None, days: int) -> list[dict]
             continue
         try:
             text = gzip.decompress(body).decode("utf-8")
-        except Exception:
+        except Exception as exc:
+            logger.warning("rollup decompress failed day=%s err=%s", day, type(exc).__name__)
             continue
         for rec in csv.DictReader(io.StringIO(text)):
             if rec.get("stop_id") != stop_id or (service and rec.get("service_no") != service):
@@ -280,6 +323,9 @@ def history(
                     "rolled_up": True,
                 })
             rows.sort(key=lambda r: (r["snapshot_ts"], r["service_no"], r["seq"]))
+            if not rows:
+                return {"source": "git-rollups", "stop_id": stop_id,
+                        "rows": git_history_rows(stop_id, service, days)}
         source = "db+hourly" if any(r.get("rolled_up") for r in rows) else "db"
         return {"source": source, "stop_id": stop_id, "rows": rows}
     finally:
@@ -302,14 +348,15 @@ def stats() -> dict:
                 arrivals_n = cur.fetchone()[0]
                 cur.execute("SELECT COUNT(*) FROM hourly_stats")
                 hourly_n = cur.fetchone()[0]
-            return {
-                "source": "db",
-                "stops": stops_n,
-                "services": services_n,
-                "arrivals": arrivals_n,
-                "hourly_stats": hourly_n,
-                "latest_snapshot": latest.isoformat() if latest else None,
-            }
+            if stops_n or services_n or arrivals_n or hourly_n:
+                return {
+                    "source": "db",
+                    "stops": stops_n,
+                    "services": services_n,
+                    "arrivals": arrivals_n,
+                    "hourly_stats": hourly_n,
+                    "latest_snapshot": latest.isoformat() if latest else None,
+                }
         finally:
             conn.close()
     rows = remote_latest_rows()
@@ -322,7 +369,8 @@ def stats() -> dict:
         "services": len({r["service_no"] for r in rows}),
         "arrivals": len(rows),
         "hourly_stats": 0,
-        "latest_snapshot": rows[0]["snapshot_ts"] if rows else None,
+        "latest_snapshot": max(
+            (r.get("snapshot_ts") for r in rows if r.get("snapshot_ts")), default=None),
     }
 
 

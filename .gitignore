@@ -4,6 +4,12 @@ __pycache__/
 .env
 data/snapshots/
 
+.playwright-mcp/
+.vercel
+.env*
+.vercel/
+data/latest.json
+
 # AI / editor dot directories (managed via sourcerepo)
 .*
 !.github/
@@ -39,8 +45,3 @@ skills/
 skills-lock.json
 docs/
 # End AI / editor dot directories (managed via sourcerepo)
-.playwright-mcp/
-.vercel
-.env*
-.vercel/
-data/latest.json

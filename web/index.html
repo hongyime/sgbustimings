@@ -7,75 +7,36 @@
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'><rect x='6' y='6' width='36' height='30' rx='6' fill='%230f7a8f'/><circle cx='15' cy='38' r='3.5' fill='%231f2935'/><circle cx='33' cy='38' r='3.5' fill='%231f2935'/></svg>" />
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
 <style>
-  :root {
-    --teal: #0f7a8f; --teal-2: #3b92a3; --teal-light: #6caebb;
-    --ink: #1f2935; --alert: #dd5e5e; --bg: #f6f9fa; --card: #ffffff;
-  }
-  body { font-family: system-ui, sans-serif; margin: 0; background: var(--bg); color: var(--ink); }
-  header { background: var(--teal); color: #fff; padding: 1rem 1.25rem; display: flex; align-items: center; gap: .75rem; }
-  header h1 { font-size: 1.25rem; margin: 0; }
-  header .sub { opacity: .85; font-size: .85rem; }
-  main { max-width: 960px; margin: 0 auto; padding: 1rem; display: grid; gap: 1rem; }
-  .card { background: var(--card); border-radius: 10px; padding: 1rem; box-shadow: 0 1px 4px rgb(15 122 143 / .12); }
-  .stats { display: flex; gap: 1.5rem; flex-wrap: wrap; color: #41606b; font-size: .9rem; }
-  .stats b { color: var(--teal); }
-  select, input { font-size: 1rem; padding: .45rem .6rem; border: 1px solid var(--teal-light); border-radius: 6px; }
-  table { width: 100%; border-collapse: collapse; font-size: .95rem; }
-  th, td { padding: .4rem .5rem; text-align: left; border-bottom: 1px solid #e3edf0; }
-  .badge { display: inline-block; padding: .05rem .45rem; border-radius: 999px; font-size: .75rem; background: var(--teal-light); color: #fff; }
-  .badge.soon { background: var(--alert); }
-  .service { font-weight: 700; color: var(--teal); }
-  canvas { width: 100%; height: 220px; }
-  .hint { color: #6b7f88; font-size: .85rem; }
+  :root { color-scheme: light dark; --teal:#087d8f; --teal-strong:#056271; --teal-muted:#d8eef1; --ink:#17282d; --muted:#52666c; --surface:#fff; --surface-raised:#f4f8f8; --line:#c8dcdf; --alert:#b42318; --alert-surface:#fdf0ef; --focus:#004f9e; --shadow:0 2px 8px rgb(23 40 45 / .08); --radius-sm:.35rem; --radius:.65rem; --space-1:.35rem; --space-2:.6rem; --space-3:.9rem; --space-4:1.25rem; --measure:70rem; }
+  @media (prefers-color-scheme: dark) { :root { --teal:#61c8d4; --teal-strong:#93e2e8; --teal-muted:#173b42; --ink:#eff8f8; --muted:#b4c8ca; --surface:#14262a; --surface-raised:#0e1d20; --line:#35545a; --alert:#ffb4ab; --alert-surface:#482420; --focus:#8ed8ff; --shadow:0 2px 10px rgb(0 0 0 / .28); } .site-header { background:var(--teal-muted); } }
+  * { box-sizing:border-box; } html { scroll-behavior:smooth; } body { margin:0; background:var(--surface-raised); color:var(--ink); font:1rem/1.5 ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; }
+  button,input,select { font:inherit; } button,select,input { min-height:2.5rem; } button { cursor:pointer; } button:disabled,select:disabled { cursor:not-allowed; opacity:.65; } :focus-visible { outline:3px solid var(--focus); outline-offset:3px; }
+  .skip-link { position:fixed; left:var(--space-3); top:-4rem; z-index:10; padding:var(--space-2) var(--space-3); background:var(--surface); color:var(--ink); border-radius:var(--radius-sm); box-shadow:var(--shadow); } .skip-link:focus { top:var(--space-3); }
+  .site-header { background:var(--teal-strong); color:#fff; } .masthead,.section-nav,main { max-width:var(--measure); margin:0 auto; } .masthead { display:flex; align-items:center; gap:var(--space-3); padding:var(--space-4); } .brand-mark { flex:0 0 auto; } h1,h2,p { margin:0; } h1 { font-size:clamp(1.25rem,3vw,1.75rem); letter-spacing:-.025em; } .sub { margin-top:.15rem; max-width:48rem; color:rgb(255 255 255 / .84); font-size:.9rem; }
+  .section-nav { display:flex; gap:.1rem; overflow-x:auto; padding:0 var(--space-4) var(--space-3); } .section-nav a { padding:.3rem .55rem; border-bottom:2px solid transparent; color:#fff; font-size:.82rem; font-weight:700; text-decoration:none; white-space:nowrap; } .section-nav a:hover,.section-nav a:focus-visible { border-color:currentColor; }
+  main { display:grid; gap:var(--space-3); padding:var(--space-4); } .panel { scroll-margin-top:var(--space-3); border:1px solid var(--line); border-radius:var(--radius); background:var(--surface); box-shadow:var(--shadow); } .panel-inner { padding:var(--space-4); } .panel.is-active { border-color:var(--teal); box-shadow:0 0 0 2px var(--teal-muted),var(--shadow); }
+  @media (prefers-reduced-motion: no-preference) { .panel.is-active { animation:panel-settle 220ms ease-out; } @keyframes panel-settle { from { transform:translateY(3px); } to { transform:translateY(0); } } } @media (prefers-reduced-motion: reduce) { *,*::before,*::after { animation-duration:.01ms !important; animation-iteration-count:1 !important; scroll-behavior:auto !important; transition-duration:.01ms !important; } }
+  .section-heading { display:flex; align-items:baseline; gap:var(--space-2); margin-bottom:var(--space-3); } .section-heading h2 { font-size:1rem; letter-spacing:-.01em; } .section-index { color:var(--teal); font:700 .75rem/1 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; letter-spacing:.08em; }
+  .stats { display:flex; flex-wrap:wrap; gap:var(--space-2) var(--space-4); color:var(--muted); font-size:.9rem; } .stats b,.service { color:var(--teal-strong); } .stats b { font-variant-numeric:tabular-nums; } .control-row { display:grid; grid-template-columns:minmax(14rem,1fr) minmax(12rem,1fr); gap:var(--space-3); align-items:end; } .control { display:grid; gap:var(--space-1); color:var(--muted); font-size:.84rem; font-weight:700; }
+  input,select { width:100%; padding:.5rem .6rem; border:1px solid var(--line); border-radius:var(--radius-sm); background:var(--surface); color:var(--ink); } input:focus-visible,select:focus-visible { border-color:var(--focus); } .status-line,.hint { margin-top:var(--space-2); color:var(--muted); font-size:.84rem; } .status-line.is-error,.hint.is-error { color:var(--alert); }
+  .request-error { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-2); padding:var(--space-3); border-left:3px solid var(--alert); background:var(--alert-surface); color:var(--ink); } .retry { padding:.35rem .6rem; border:1px solid currentColor; border-radius:var(--radius-sm); background:transparent; color:inherit; font-weight:700; } .retry:hover { background:var(--teal-muted); }
+  .board { margin-top:var(--space-4); } table { width:100%; border-collapse:collapse; font-size:.94rem; } th,td { padding:.6rem; text-align:left; vertical-align:top; border-bottom:1px solid var(--line); } th { color:var(--muted); font-size:.75rem; letter-spacing:.04em; text-transform:uppercase; } .badge { display:inline-block; margin:0 .25rem .25rem 0; padding:.12rem .45rem; border-radius:999px; background:var(--teal-muted); color:var(--ink); font-size:.78rem; font-variant-numeric:tabular-nums; } .badge.soon { background:var(--alert-surface); color:var(--alert); font-weight:700; }
+  .map { height:320px; overflow:hidden; border:1px solid var(--line); border-radius:var(--radius-sm); background:var(--surface-raised); } .history-controls { display:flex; flex-wrap:wrap; gap:var(--space-3); align-items:end; } .history-controls .control { min-width:12rem; } canvas { display:block; width:100%; height:220px; margin-top:var(--space-3); border-top:1px solid var(--line); } .service-row { display:flex; flex-wrap:wrap; gap:var(--space-1); margin-top:var(--space-3); } .service-row button { padding:.3rem .55rem; border:1px solid var(--line); border-radius:999px; background:var(--surface); color:var(--ink); font-size:.85rem; font-weight:700; } .service-row button:hover,.service-row button.is-selected { border-color:var(--teal); background:var(--teal-muted); color:var(--ink); }
+  .sr-only { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; } @media (max-width:40rem) { .masthead,main { padding:var(--space-3); } .section-nav { padding-inline:var(--space-3); } .panel-inner { padding:var(--space-3); } .control-row { grid-template-columns:1fr; } th,td { padding:.45rem; } }
 </style>
 </head>
 <body>
-<header>
-  <svg width="34" height="34" viewBox="0 0 48 48" aria-hidden="true">
-    <rect x="6" y="6" width="36" height="30" rx="6" fill="#fff"/>
-    <rect x="10" y="10" width="28" height="11" rx="2" fill="#0f7a8f"/>
-    <rect x="10" y="25" width="28" height="4" rx="2" fill="#6caebb"/>
-    <circle cx="15" cy="38" r="3.5" fill="#1f2935"/>
-    <circle cx="33" cy="38" r="3.5" fill="#1f2935"/>
-    <circle cx="14" cy="31.5" r="2" fill="#dd5e5e"/>
-    <circle cx="34" cy="31.5" r="2" fill="#dd5e5e"/>
-  </svg>
-  <div>
-    <h1>SG Bus Timings</h1>
-    <div class="sub">Historical arrivals for every Singapore bus stop — collected every 15 minutes</div>
-  </div>
+<a class="skip-link" href="#content">Skip to arrivals</a>
+<header class="site-header">
+  <div class="masthead"><svg class="brand-mark" width="34" height="34" viewBox="0 0 48 48" aria-hidden="true"><rect x="6" y="6" width="36" height="30" rx="6" fill="#fff"/><rect x="10" y="10" width="28" height="11" rx="2" fill="#0f7a8f"/><rect x="10" y="25" width="28" height="4" rx="2" fill="#6caebb"/><circle cx="15" cy="38" r="3.5" fill="#1f2935"/><circle cx="33" cy="38" r="3.5" fill="#1f2935"/><circle cx="14" cy="31.5" r="2" fill="#dd5e5e"/><circle cx="34" cy="31.5" r="2" fill="#dd5e5e"/></svg><div><h1>SG Bus Timings</h1><p class="sub">Live arrivals and recorded predictions for Singapore bus stops.</p></div></div>
+  <nav class="section-nav" aria-label="Page sections"><a href="#finder">Find a stop</a><a href="#arrivals-panel">Arrivals</a><a href="#network">Map</a><a href="#history">History</a></nav>
 </header>
-<main>
-  <section class="card">
-    <div class="stats" id="stats">loading stats…</div>
-  </section>
-  <section class="card">
-    <label>Bus stop
-      <select id="stopSelect"><option value="">Loading stops…</option></select>
-    </label>
-    <input id="stopFilter" type="search" placeholder="Filter stops…" aria-label="Filter stops" />
-    <span class="hint" id="sourceHint"></span>
-    <div id="arrivals" style="margin-top:.75rem">Pick a stop to see live arrivals.</div>
-  </section>
-  <section class="card">
-    <h2 style="margin-top:0;font-size:1rem">Network map</h2>
-    <div id="map" style="height:320px;border-radius:8px"></div>
-    <div class="hint" id="mapHint">Loading map…</div>
-  </section>
-  <section class="card">
-    <h2 style="margin-top:0;font-size:1rem">Next-bus countdown history</h2>
-    <label>Range
-      <select id="rangeSelect">
-        <option value="7" selected>Last 7 days</option>
-        <option value="30">Last 30 days</option>
-        <option value="90">Last 90 days</option>
-        <option value="365">Last 365 days</option>
-      </select>
-    </label>
-    <div class="hint" id="chartHint">Select a stop and service to plot predicted minutes-to-arrival over snapshots.</div>
-    <canvas id="chart" width="900" height="220"></canvas>
-    <div id="serviceRow" style="margin-top:.5rem"></div>
-  </section>
+<main id="content">
+  <section class="panel" aria-label="Network status"><div class="panel-inner"><div class="stats" id="stats" role="status" aria-live="polite">Loading network status…</div></div></section>
+  <section class="panel" id="finder" aria-labelledby="finder-heading"><div class="panel-inner"><div class="section-heading"><span class="section-index">01</span><h2 id="finder-heading">Find a bus stop</h2></div><div class="control-row"><label class="control" for="stopSelect">Bus stop<select id="stopSelect" name="stop" disabled><option value="">Loading stops…</option></select></label><label class="control" for="stopFilter">Filter stops<input id="stopFilter" name="stop-filter" type="search" autocomplete="off" placeholder="Stop code or name" /></label></div><div class="status-line" id="sourceHint" role="status" aria-live="polite">Loading stop directory…</div></div></section>
+  <section class="panel" id="arrivals-panel" aria-labelledby="arrivals-heading"><div class="panel-inner"><div class="section-heading"><span class="section-index">02</span><h2 id="arrivals-heading">Arrivals board</h2></div><div id="arrivals" class="board" role="status" aria-live="polite">Choose a stop to see the next buses.</div><div class="service-row" id="serviceRow" aria-label="Choose a service for history"></div></div></section>
+  <section class="panel" id="network" aria-labelledby="network-heading"><div class="panel-inner"><div class="section-heading"><span class="section-index">03</span><h2 id="network-heading">Network map</h2></div><div id="map" class="map" role="region" aria-label="Bus stop network map"></div><div class="hint" id="mapHint" role="status" aria-live="polite">Loading map…</div></div></section>
+  <section class="panel" id="history" aria-labelledby="history-heading"><div class="panel-inner"><div class="section-heading"><span class="section-index">04</span><h2 id="history-heading">Next-bus countdown history</h2></div><div class="history-controls"><label class="control" for="rangeSelect">History range<select id="rangeSelect" name="range"><option value="7" selected>Last 7 days</option><option value="30">Last 30 days</option><option value="90">Last 90 days</option><option value="365">Last 365 days</option></select></label></div><div class="hint" id="chartHint" role="status" aria-live="polite">Select a stop and service to plot predicted minutes to arrival.</div><canvas id="chart" width="900" height="220" aria-label="Next-bus countdown history chart">Your browser does not support the history chart.</canvas></div></section>
 </main>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
 <script>
@@ -85,165 +46,60 @@
   const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   let allStops = [];
   let currentStopId = "", currentService = "", currentDays = 7;
-
+  function retryButton(action, label = "Try again") { return `<button class="retry" type="button" data-retry="${action}">${label}</button>`; }
+  function setHint(selector, message, error = false) { const node = $(selector); node.classList.toggle("is-error", error); node.textContent = message; }
+  function activatePanel(id) { document.getElementById(id).classList.add("is-active"); }
+  function requestError(message, action) { return `<div class="request-error"><span>${esc(message)}</span>${retryButton(action)}</div>`; }
+  async function fetchJson(url) { const resp = await fetch(url); if (!resp.ok) throw new Error(`HTTP ${resp.status}`); return resp.json(); }
   async function loadStats() {
-    try {
-      const s = await (await fetch("/api/stats")).json();
-      $("#stats").innerHTML =
-        `<span><b>${s.stops}</b> stops</span><span><b>${s.services}</b> services</span>` +
-        `<span>latest snapshot: <b>${s.latest_snapshot ?? "—"}</b></span><span>source: ${s.source}</span>`;
-    } catch (e) { $("#stats").textContent = "stats unavailable: " + e; }
+    $("#stats").textContent = "Loading network status…";
+    try { const s = await fetchJson("/api/stats"); $("#stats").innerHTML = `<span><b>${s.stops}</b> stops</span><span><b>${s.services}</b> services</span><span>latest snapshot: <b>${esc(s.latest_snapshot ?? "—")}</b></span><span>source: ${esc(s.source)}</span>`; }
+    catch (e) { $("#stats").innerHTML = requestError(`Network status is unavailable: ${e.message}.`, "stats"); }
   }
-
-  function setStopParam(stopId) {
-    const url = new URL(location.href);
-    url.searchParams.set("stop", stopId);
-    history.replaceState(null, "", url);
-  }
-
-  function renderStopOptions(stops) {
-    const sel = $("#stopSelect");
-    const prev = sel.value;
-    sel.innerHTML = stops.map((s) =>
-      `<option value="${esc(s.stopId)}">${esc(s.stopId)} — ${esc(s.name ?? "")}</option>`).join("");
-    if (stops.some((s) => s.stopId === prev)) sel.value = prev;
-  }
-
+  function setStopParam(stopId) { const url = new URL(location.href); url.searchParams.set("stop", stopId); history.replaceState(null, "", url); }
+  function renderStopOptions(stops) { const sel = $("#stopSelect"); const prev = sel.value; sel.innerHTML = stops.map((s) => `<option value="${esc(s.stopId)}">${esc(s.stopId)} — ${esc(s.name ?? "")}</option>`).join(""); if (stops.some((s) => s.stopId === prev)) sel.value = prev; }
   async function loadStops() {
-    const data = await (await fetch("/api/stops")).json();
-    const sel = $("#stopSelect");
-    allStops = data.stops;
-    renderStopOptions(data.stops);
-    $("#sourceHint").textContent = `source: ${data.source}`;
-    if (data.stops.length) {
-      const wanted = new URLSearchParams(location.search).get("stop");
-      sel.value = data.stops.some((s) => s.stopId === wanted) ? wanted : data.stops[0].stopId;
-      setStopParam(sel.value);
-      drawMap(data.stops); await loadArrivals(sel.value);
+    const sel = $("#stopSelect"); sel.disabled = true; setHint("#sourceHint", "Loading stop directory…");
+    try {
+      const data = await fetchJson("/api/stops"); allStops = data.stops; renderStopOptions(data.stops); sel.disabled = !data.stops.length; setHint("#sourceHint", data.stops.length ? `Directory source: ${data.source}` : "No bus stops are available yet.");
+      if (!data.stops.length) return;
+      const wanted = new URLSearchParams(location.search).get("stop"); sel.value = data.stops.some((s) => s.stopId === wanted) ? wanted : data.stops[0].stopId; setStopParam(sel.value); drawMap(data.stops); await loadArrivals(sel.value);
+    } catch (e) {
+      sel.innerHTML = '<option value="">Stops unavailable</option>'; setHint("#sourceHint", `Could not load the stop directory: ${e.message}.`, true); $("#sourceHint").insertAdjacentHTML("beforeend", ` ${retryButton("stops")}`); $("#arrivals").innerHTML = requestError("Choose a retry to load the arrivals board.", "stops"); setHint("#mapHint", "Map is waiting for the stop directory.", true);
     }
   }
-
   async function loadArrivals(stopId) {
-    let data;
-    try {
-      const resp = await fetch(`/api/stops/${stopId}/arrivals`);
-      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-      data = await resp.json();
-    } catch (e) {
-      $("#arrivals").textContent = `failed to load arrivals for stop ${stopId}: ${e}`;
-      $("#serviceRow").innerHTML = "";
-      return;
-    }
-    currentStopId = stopId;
-    const byService = {};
-    for (const r of data.arrivals) (byService[r.service_no] ||= []).push(r);
-    const services = Object.keys(byService).sort();
-    $("#serviceRow").innerHTML = services.map((s) =>
-      `<button data-service="${esc(s)}" style="margin-right:.4rem">${esc(s)}</button>`).join(" ");
-    document.querySelectorAll("#serviceRow button").forEach((b) =>
-      b.onclick = () => loadChart(stopId, b.dataset.service, currentDays));
-    if (!services.length) { $("#arrivals").textContent = "No arrivals recorded yet for this stop."; return; }
-    $("#arrivals").innerHTML =
-      `<table><thead><tr><th>Service</th><th>Next buses</th><th>Type / Load</th></tr></thead><tbody>` +
-      services.map((s) => {
-        const rows = byService[s].sort((a, b) => a.seq - b.seq);
-        const cells = rows.map((r) =>
-          `<span class="badge ${mins(r.eta) <= 3 ? "soon" : ""}">${mins(r.eta)} min · ${clock(r.eta)}</span>`).join(" ");
-        const meta = rows.map((r) => `${esc(r.vehicle_type ?? "?")} / ${esc(r.load ?? "?")}`).join(" · ");
-        return `<tr><td class="service">${esc(s)}</td><td>${cells}</td><td>${meta}</td></tr>`;
-      }).join("") + `</tbody></table><div class="hint">source: ${data.source} · snapshot ${clock(data.arrivals[0].snapshot_ts)} (countdowns as of snapshot)</div>`;
+    currentStopId = stopId; activatePanel("arrivals-panel"); $("#arrivals").textContent = `Loading arrivals for stop ${stopId}…`; $("#serviceRow").innerHTML = "";
+    let data; try { data = await fetchJson(`/api/stops/${stopId}/arrivals`); } catch (e) { $("#arrivals").innerHTML = requestError(`Could not load arrivals for stop ${stopId}: ${e.message}.`, "arrivals"); return; }
+    const byService = {}; for (const r of data.arrivals) (byService[r.service_no] ||= []).push(r); const services = Object.keys(byService).sort();
+    if (!services.length) { $("#arrivals").textContent = "No arrivals are recorded for this stop yet. Try another stop or check again shortly."; $("#chartHint").textContent = "Select a service when arrivals are available to view history."; return; }
+    $("#serviceRow").innerHTML = services.map((s) => `<button type="button" data-service="${esc(s)}" aria-pressed="false">${esc(s)}</button>`).join(""); document.querySelectorAll("#serviceRow button").forEach((b) => { b.onclick = () => loadChart(stopId, b.dataset.service, currentDays); });
+    $("#arrivals").innerHTML = `<table><thead><tr><th>Service</th><th>Next buses</th><th>Type / load</th></tr></thead><tbody>${services.map((s) => { const rows = byService[s].sort((a, b) => a.seq - b.seq); const cells = rows.map((r) => `<span class="badge ${mins(r.eta) <= 3 ? "soon" : ""}">${mins(r.eta)} min · ${clock(r.eta)}</span>`).join(" "); const meta = rows.map((r) => `${esc(r.vehicle_type ?? "?")} / ${esc(r.load ?? "?")}`).join(" · "); return `<tr><td class="service">${esc(s)}</td><td>${cells}</td><td>${meta}</td></tr>`; }).join("")}</tbody></table><div class="hint">Source: ${esc(data.source)} · snapshot ${clock(data.arrivals[0].snapshot_ts)}. Countdown reflects that snapshot.</div>`;
     await loadChart(stopId, services[0], currentDays);
   }
-
   async function loadChart(stopId, service, days = currentDays) {
-    currentStopId = stopId; currentService = service; currentDays = Number(days) || 7;
-    let rows = [];
-    try {
-      const data = await (await fetch(`/api/stops/${stopId}/history?service=${encodeURIComponent(service)}&days=${currentDays}`)).json();
-      rows = (data.rows || []).filter((r) => r.seq === 1);
-    } catch { /* fall through to empty chart */ }
-    const canvas = $("#chart");
-    const ctx = canvas.getContext("2d");
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    $("#chartHint").textContent = rows.length
-      ? `Stop ${stopId} · service ${service} · predicted minutes to next bus per snapshot (last ${currentDays} days)`
-      : "No history yet for this stop/service — snapshots accumulate every 15 minutes.";
-    if (!rows.length) return;
-    const pts = rows.map((r) => ({
-      x: new Date(r.snapshot_ts).getTime(),
-      y: Math.max(0, (new Date(r.eta) - new Date(r.snapshot_ts)) / 60000),
-    }));
-    const x0 = pts[0].x, x1 = pts[pts.length - 1].x || x0 + 1;
-    const ymax = Math.max(10, ...pts.map((p) => p.y));
-    const W = canvas.width, H = canvas.height, pad = 36;
-    ctx.strokeStyle = "#cfe3e9"; ctx.beginPath();
-    for (let g = 0; g <= 4; g++) {
-      const y = pad + (H - 2 * pad) * (g / 4);
-      ctx.moveTo(pad, y); ctx.lineTo(W - pad, y);
-    }
-    ctx.stroke();
-    ctx.strokeStyle = "#0f7a8f"; ctx.lineWidth = 2; ctx.beginPath();
-    pts.forEach((p, i) => {
-      const x = pad + (W - 2 * pad) * ((p.x - x0) / (x1 - x0 || 1));
-      const y = H - pad - (H - 2 * pad) * (p.y / ymax);
-      i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
-    });
-    ctx.stroke();
-    ctx.fillStyle = "#41606b"; ctx.font = "12px system-ui";
-    ctx.fillText(`max ${Math.round(ymax)} min`, pad + 4, pad - 8);
+    currentStopId = stopId; currentService = service; currentDays = Number(days) || 7; activatePanel("history"); document.querySelectorAll("#serviceRow button").forEach((b) => { const selected = b.dataset.service === service; b.classList.toggle("is-selected", selected); b.setAttribute("aria-pressed", String(selected)); }); setHint("#chartHint", `Loading ${currentDays}-day history for stop ${stopId}, service ${service}…`);
+    const canvas = $("#chart"); const ctx = canvas.getContext("2d"); ctx.clearRect(0, 0, canvas.width, canvas.height); let rows;
+    try { const data = await fetchJson(`/api/stops/${stopId}/history?service=${encodeURIComponent(service)}&days=${currentDays}`); rows = (data.rows || []).filter((r) => r.seq === 1); } catch (e) { setHint("#chartHint", `Could not load history: ${e.message}.`, true); $("#chartHint").insertAdjacentHTML("beforeend", ` ${retryButton("history")}`); return; }
+    setHint("#chartHint", rows.length ? `Stop ${stopId} · service ${service} · predicted minutes to next bus over the last ${currentDays} days.` : "No history yet for this stop and service. Snapshots accumulate every 15 minutes."); if (!rows.length) return;
+    const pts = rows.map((r) => ({ x:new Date(r.snapshot_ts).getTime(), y:Math.max(0, (new Date(r.eta) - new Date(r.snapshot_ts)) / 60000) })); const x0 = pts[0].x, x1 = pts[pts.length - 1].x || x0 + 1; const ymax = Math.max(10, ...pts.map((p) => p.y)); const W = canvas.width, H = canvas.height, pad = 36;
+    const token = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+    ctx.strokeStyle = token("--line") || "#c8dcdf"; ctx.beginPath(); for (let g = 0; g <= 4; g++) { const y = pad + (H - 2 * pad) * (g / 4); ctx.moveTo(pad, y); ctx.lineTo(W - pad, y); } ctx.stroke(); ctx.strokeStyle = token("--teal") || "#087d8f"; ctx.lineWidth = 2; ctx.beginPath(); pts.forEach((p, i) => { const x = pad + (W - 2 * pad) * ((p.x - x0) / (x1 - x0 || 1)); const y = H - pad - (H - 2 * pad) * (p.y / ymax); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }); ctx.stroke(); ctx.fillStyle = token("--muted") || "#52666c"; ctx.font = "12px system-ui"; ctx.fillText(`max ${Math.round(ymax)} min`, pad + 4, pad - 8);
   }
-
   function drawMap(stops) {
-    const hint = document.getElementById("mapHint");
-    if (!window.L) { hint.textContent = "Map unavailable (Leaflet CDN not loaded)."; return; }
-    if (!window._map) {
-      window._map = L.map("map").setView([1.3521, 103.8198], 11);
-      L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "&copy; OpenStreetMap contributors" }).addTo(window._map);
-      window._layer = L.layerGroup().addTo(window._map);
-    }
-    window._layer.clearLayers();
-    const pts = stops.filter((s) => s.lat != null && s.lng != null);
-    const groups = new Map();
-    for (const s of pts) {
-      const key = `${s.lat.toFixed(2)},${s.lng.toFixed(2)}`;
-      (groups.get(key) || groups.set(key, []).get(key)).push(s);
-    }
-    hint.textContent = `${pts.length} stops with coordinates clustered into ${groups.size} pins — click a cluster to zoom in, a single pin to load that stop.`;
-    for (const g of groups.values()) {
-      const first = g[0];
-      L.circleMarker([first.lat, first.lng], { radius: g.length > 1 ? 6 : 3, color: "#0f7a8f", fillOpacity: 0.7 })
-        .addTo(window._layer)
-        .on("click", () => {
-          if (g.length === 1) {
-            document.getElementById("stopSelect").value = first.stopId;
-            setStopParam(first.stopId); loadArrivals(first.stopId);
-          } else {
-            window._map.setView([first.lat, first.lng], Math.min(18, (window._map.getZoom() || 11) + 2));
-          }
-        })
-        .bindTooltip(g.length === 1 ? `${esc(first.stopId)} ${esc(first.name ?? "")}` : `${g.length} stops`);
-    }
+    const hint = $("#mapHint"); if (!window.L) { setHint("#mapHint", "Map is unavailable because its map library did not load.", true); hint.insertAdjacentHTML("beforeend", ` ${retryButton("map")}`); return; }
+    try {
+      if (!window._map) { window._map = L.map("map").setView([1.3521, 103.8198], 11); L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom:19, attribution:"&copy; OpenStreetMap contributors" }).addTo(window._map); window._layer = L.layerGroup().addTo(window._map); }
+      window._layer.clearLayers(); const pts = stops.filter((s) => s.lat != null && s.lng != null); const groups = new Map(); for (const s of pts) { const key = `${s.lat.toFixed(2)},${s.lng.toFixed(2)}`; (groups.get(key) || groups.set(key, []).get(key)).push(s); }
+      setHint("#mapHint", `${pts.length} stops with coordinates, grouped into ${groups.size} pins. Select a single pin to load that stop.`);
+      for (const g of groups.values()) { const first = g[0]; L.circleMarker([first.lat, first.lng], { radius:g.length > 1 ? 6 : 3, color:"#087d8f", fillOpacity:.7 }).addTo(window._layer).on("click", () => { if (g.length === 1) { $("#stopSelect").value = first.stopId; setStopParam(first.stopId); loadArrivals(first.stopId); } else window._map.setView([first.lat, first.lng], Math.min(18, (window._map.getZoom() || 11) + 2)); }).bindTooltip(g.length === 1 ? `${esc(first.stopId)} ${esc(first.name ?? "")}` : `${g.length} stops`); }
+    } catch (e) { setHint("#mapHint", `Could not draw the map: ${e.message}.`, true); hint.insertAdjacentHTML("beforeend", ` ${retryButton("map")}`); }
   }
-
-  loadStats();
-  loadStops().catch((e) => { $("#arrivals").textContent = "failed to load stops: " + e; });
+  document.addEventListener("click", (e) => { const action = e.target.dataset.retry; if (!action) return; if (action === "stats") loadStats(); if (action === "stops") loadStops(); if (action === "arrivals" && currentStopId) loadArrivals(currentStopId); if (action === "history" && currentStopId && currentService) loadChart(currentStopId, currentService, currentDays); if (action === "map" && allStops.length) drawMap(allStops); });
+  loadStats(); loadStops();
   $("#stopSelect").onchange = (e) => { setStopParam(e.target.value); loadArrivals(e.target.value); };
-  $("#rangeSelect").onchange = (e) => {
-    currentDays = Number(e.target.value) || 7;
-    if (currentStopId && currentService) loadChart(currentStopId, currentService, currentDays);
-  };
-  $("#stopFilter").addEventListener("input", (e) => {
-    const q = e.target.value.toLowerCase();
-    const filtered = q
-      ? allStops.filter((s) => String(s.stopId).toLowerCase().includes(q) || (s.name ?? "").toLowerCase().includes(q))
-      : allStops;
-    renderStopOptions(filtered);
-    if (filtered.length) {
-      $("#stopSelect").value = filtered[0].stopId;
-      setStopParam(filtered[0].stopId);
-      loadArrivals(filtered[0].stopId);
-    }
-  });
+  $("#rangeSelect").onchange = (e) => { currentDays = Number(e.target.value) || 7; if (currentStopId && currentService) loadChart(currentStopId, currentService, currentDays); };
+  $("#stopFilter").addEventListener("input", (e) => { const q = e.target.value.toLowerCase(); const filtered = q ? allStops.filter((s) => String(s.stopId).toLowerCase().includes(q) || (s.name ?? "").toLowerCase().includes(q)) : allStops; renderStopOptions(filtered); if (!filtered.length) { setHint("#sourceHint", "No stops match that filter."); return; } $("#stopSelect").value = filtered[0].stopId; setStopParam(filtered[0].stopId); loadArrivals(filtered[0].stopId); });
 </script>
 </body>
 </html>

@@ -1,0 +1,28 @@
+from pathlib import Path
+import unittest
+
+
+HTML = (Path(__file__).resolve().parents[1] / "web" / "index.html").read_text(encoding="utf-8")
+
+
+class FrontendMarkupTests(unittest.TestCase):
+    def test_existing_hooks_and_api_contracts_remain(self):
+        for hook in ("stats", "stopSelect", "stopFilter", "arrivals", "map", "chart", "rangeSelect", "serviceRow"):
+            self.assertIn(f'id="{hook}"', HTML)
+        for endpoint in ("/api/stats", "/api/stops", "/api/stops/${stopId}/arrivals", "/api/stops/${stopId}/history?service="):
+            self.assertIn(endpoint, HTML)
+        self.assertIn('url.searchParams.set("stop", stopId)', HTML)
+
+    def test_wayfinding_landmarks_and_request_statuses_exist(self):
+        for markup in ("<header", 'aria-label="Page sections"', '<main id="content"', 'role="status"', 'data-retry=', 'aria-live="polite"'):
+            self.assertIn(markup, HTML)
+
+    def test_system_theme_and_reduced_motion_are_supported(self):
+        self.assertIn("color-scheme: light dark", HTML)
+        self.assertIn("@media (prefers-color-scheme: dark)", HTML)
+        self.assertIn("@media (prefers-reduced-motion: no-preference)", HTML)
+        self.assertIn("@media (prefers-reduced-motion: reduce)", HTML)
+
+
+if __name__ == "__main__":
+    unittest.main()

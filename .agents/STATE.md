@@ -2,7 +2,7 @@
 
 ## 2026-12-16 - Civic wayfinding frontend revamp complete
 - Approved Option C implemented only: `web/index.html` is now a system-theme civic board with semantic zones, retained API/deep-link/hooks, explicit request states and reduced-motion-safe feedback. `tests/test_frontend_markup.py` locks the public DOM/API hooks, semantic statuses, system theme and motion media queries. Full unit suite: 35 pass, 1 expected PG skip in an isolated requirements-based venv. No backend or storage contract changes; browser rendering intentionally unverified per approved plan.
-- Post-verify fix (Sisyphus): dark-mode header was white text on `--teal-strong` #93e2e8 = 1.47:1 contrast (WCAG fail); header now uses `--teal-muted` in dark (12.06:1). Canvas chart now reads `--line/--teal/--muted` tokens instead of hardcoded light colors. All other token pairs computed >=4.5:1. Static shell check (e2e assertions, JS id refs, tag balance, node --check) OK; 35 tests pass.
+- Post-verify fix (Sisyphus): html-validate (npx) now clean: void-element syntax normalized, wrapped-label `for` removed, `#serviceRow` role=group, canvas role=img, map is a native `<section>` landmark. 35 tests + static shell check + node --check still pass; Playwright visual pass pending on the deployed build. dark-mode header was white text on `--teal-strong` #93e2e8 = 1.47:1 contrast (WCAG fail); header now uses `--teal-muted` in dark (12.06:1). Canvas chart now reads `--line/--teal/--muted` tokens instead of hardcoded light colors. All other token pairs computed >=4.5:1.
 
 ## 2026-12-16 - Cap 365 + range selector, Upstash Redis on Vercel, watchdog monitoring, never-seen triaged
 - History cap 90→365 everywhere coupled: backend `le=365` (app.py), UI range selector 7/30/90/365

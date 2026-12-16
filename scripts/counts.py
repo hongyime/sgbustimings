@@ -110,6 +110,11 @@ def main() -> None:
                 "WHERE snapshot_ts > now() - interval '75 minutes'"
             )
             distinct_recent = cur.fetchone()[0]
+            cur.execute(
+                "SELECT pg_database_size(current_database()), "
+                "pg_total_relation_size('arrivals'), pg_total_relation_size('hourly_stats')"
+            )
+            db_size, arrivals_size, hourly_size = cur.fetchone()
 
     print(json.dumps({
         "stops": stops,
@@ -120,6 +125,9 @@ def main() -> None:
         "distinct_stops_last_75min": distinct_recent,
         "registry_stops": registry,
         "recent_coverage_pct": round(100.0 * distinct_recent / registry, 1) if registry else None,
+        "db_size_bytes": db_size,
+        "arrivals_size_bytes": arrivals_size,
+        "hourly_stats_size_bytes": hourly_size,
     }, indent=2))
 
 

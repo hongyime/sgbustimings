@@ -64,6 +64,14 @@
   </section>
   <section class="card">
     <h2 style="margin-top:0;font-size:1rem">Next-bus countdown history</h2>
+    <label>Range
+      <select id="rangeSelect">
+        <option value="7" selected>Last 7 days</option>
+        <option value="30">Last 30 days</option>
+        <option value="90">Last 90 days</option>
+        <option value="365">Last 365 days</option>
+      </select>
+    </label>
     <div class="hint" id="chartHint">Select a stop and service to plot predicted minutes-to-arrival over snapshots.</div>
     <canvas id="chart" width="900" height="220"></canvas>
     <div id="serviceRow" style="margin-top:.5rem"></div>
@@ -76,6 +84,7 @@
   const clock = (iso) => new Date(iso).toLocaleTimeString("en-SG", { hour: "2-digit", minute: "2-digit" });
   const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   let allStops = [];
+  let currentStopId = "", currentService = "", currentDays = 7;
 
   async function loadStats() {
     try {
@@ -125,13 +134,14 @@
       $("#serviceRow").innerHTML = "";
       return;
     }
+    currentStopId = stopId;
     const byService = {};
     for (const r of data.arrivals) (byService[r.service_no] ||= []).push(r);
     const services = Object.keys(byService).sort();
     $("#serviceRow").innerHTML = services.map((s) =>
       `<button data-service="${esc(s)}" style="margin-right:.4rem">${esc(s)}</button>`).join(" ");
     document.querySelectorAll("#serviceRow button").forEach((b) =>
-      b.onclick = () => loadChart(stopId, b.dataset.service));
+      b.onclick = () => loadChart(stopId, b.dataset.service, currentDays));
     if (!services.length) { $("#arrivals").textContent = "No arrivals recorded yet for this stop."; return; }
     $("#arrivals").innerHTML =
       `<table><thead><tr><th>Service</th><th>Next buses</th><th>Type / Load</th></tr></thead><tbody>` +
@@ -142,20 +152,21 @@
         const meta = rows.map((r) => `${esc(r.vehicle_type ?? "?")} / ${esc(r.load ?? "?")}`).join(" · ");
         return `<tr><td class="service">${esc(s)}</td><td>${cells}</td><td>${meta}</td></tr>`;
       }).join("") + `</tbody></table><div class="hint">source: ${data.source} · snapshot ${clock(data.arrivals[0].snapshot_ts)} (countdowns as of snapshot)</div>`;
-    await loadChart(stopId, services[0]);
+    await loadChart(stopId, services[0], currentDays);
   }
 
-  async function loadChart(stopId, service) {
+  async function loadChart(stopId, service, days = currentDays) {
+    currentStopId = stopId; currentService = service; currentDays = Number(days) || 7;
     let rows = [];
     try {
-      const data = await (await fetch(`/api/stops/${stopId}/history?service=${encodeURIComponent(service)}&days=7`)).json();
+      const data = await (await fetch(`/api/stops/${stopId}/history?service=${encodeURIComponent(service)}&days=${currentDays}`)).json();
       rows = (data.rows || []).filter((r) => r.seq === 1);
     } catch { /* fall through to empty chart */ }
     const canvas = $("#chart");
     const ctx = canvas.getContext("2d");
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     $("#chartHint").textContent = rows.length
-      ? `Stop ${stopId} · service ${service} · predicted minutes to next bus per snapshot (last 7 days)`
+      ? `Stop ${stopId} · service ${service} · predicted minutes to next bus per snapshot (last ${currentDays} days)`
       : "No history yet for this stop/service — snapshots accumulate every 15 minutes.";
     if (!rows.length) return;
     const pts = rows.map((r) => ({
@@ -217,6 +228,10 @@
   loadStats();
   loadStops().catch((e) => { $("#arrivals").textContent = "failed to load stops: " + e; });
   $("#stopSelect").onchange = (e) => { setStopParam(e.target.value); loadArrivals(e.target.value); };
+  $("#rangeSelect").onchange = (e) => {
+    currentDays = Number(e.target.value) || 7;
+    if (currentStopId && currentService) loadChart(currentStopId, currentService, currentDays);
+  };
   $("#stopFilter").addEventListener("input", (e) => {
     const q = e.target.value.toLowerCase();
     const filtered = q

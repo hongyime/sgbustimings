@@ -1,5 +1,30 @@
 # STATE
 
+## 2026-12-16 - Cap 365 + range selector, Upstash Redis on Vercel, watchdog monitoring, never-seen triaged
+- History cap 90→365 everywhere coupled: backend `le=365` (app.py), UI range selector 7/30/90/365
+  threaded into loadChart+hint (web/index.html), PG retention default 90→365 (rollup.py, .env.example,
+  rollup.yml now wired via `vars.PG_HOURLY_RETENTION_DAYS || '365'` — was an unwired shell var, always 90).
+- Redis: Upstash creds were never persisted before (not Vercel/GH/.env/session history). User re-supplied
+  2026-12-16; TCP `rediss://` set as Vercel prod REDIS_URL (REST creds unread by code). MUST rotate that
+  Upstash password (pasted in chat), then swap env value. Hardened arrivals read: GET + corrupt-JSON both
+  degrade to DB/git (was unwrapped → 500 risk). Local proof: health redis:true, 1st=git-data 2nd=source=redis.
+- Watchdog (.github/workflows/watchdog.yml, */30): FAIL+summary if latest_snapshot age >75m (auto-dispatches
+  collect.yml once via GH_PAT); FAIL if hourly_stats==0 on/after 2026-12-18 (first scheduled pg-hourly already
+  SUCCEEDED 2026-12-16 run 49683567342, rolled_up=0 — nothing >2d old yet); FAIL if DB >350MB. counts.py PG
+  mode prints db/arrivals/hourly size bytes.
+- Never-seen triage (daytime probes 09:47 SGT): 116 left, 97.8% seen-7d (was 177/96.6% Dec 14). 12/14 sampled
+  are LIVE (sparse industrial svcs 925/92/825… collector just hasn't rowed them daytime yet); 2/14 zero (03241
+  zero at both midnight+daytime probes = dead candidate; 93171 single daytime zero). No new/construction stops
+  (registry frozen 2026-12-13, bootstrap never re-run). Dec-14 "6/6 dead" was midnight artifact. Do NOT skip-list
+  SERVICES stops; needs 2nd daytime zero before any skip set. Metric risk: only Dec-14 rollup exists — ages out
+  of 7d seen-window ~Dec 22, never_seen will spike unless daily rollups accumulate / shards counted as seen.
+- Browser check DONE locally (Playwright): 407 map clusters/5,210 stops, filter 5210→1 + ?stop= sync, range
+  days=30 fetch 200, 0 console errors.
+- Tests: 32 unittest OK (1 PG skipped); py_compile OK.
+- Risks: git-mode days=365 = 365 sequential fetches (>20s local; prod DB-mode is 1 indexed query, git fallback
+  at 365d may time out on Vercel). latest_snapshot ~6.5h stale at triage — watchdog red + collect re-dispatch
+  is the failsafe proof. counts dispatch 49694124366 queued >12m (GH backlog).
+
 ## 2026-12-15 - Full-send v2: forever git archive + bounded 90d PG hot store
 - Decisions (Bryan Q&A): git rollups = forever archive, never prune; Supabase/Postgres =
   bounded hourly hot store pruned to PG_HOURLY_RETENTION_DAYS (default 90, rollup.py

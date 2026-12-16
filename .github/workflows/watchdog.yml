@@ -1,0 +1,112 @@
+name: watchdog
+
+on:
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+
+# Own group (never data-branch): must not serialize behind collect, or a
+# stuck collect would also silence the alarm that detects it.
+concurrency:
+  group: watchdog
+  cancel-in-progress: false
+
+jobs:
+  watchdog:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - name: Freshness, hourly_stats deadline and DB-size checks
+        env:
+          GH_TOKEN: ${{ secrets.GH_PAT }}
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          python3 - <<'PY'
+          import json, os, subprocess, sys, urllib.request
+          from datetime import datetime, timezone
+
+          lines, fail = [], []
+          def note(s):
+              lines.append(s); print(s)
+
+          now = datetime.now(timezone.utc)
+          try:
+              with urllib.request.urlopen(
+                  "https://sgbustimings.hong-yi.me/api/stats", timeout=15
+              ) as resp:
+                  stats = json.loads(resp.read())
+          except Exception as e:
+              stats = {}
+              note(f"- FAIL: could not fetch /api/stats: {e}")
+              fail.append(f"/api/stats fetch failed: {e}")
+
+          source, hourly = stats.get("source"), stats.get("hourly_stats")
+          latest_raw = stats.get("latest_snapshot")
+          latest = None
+          if latest_raw:
+              try:
+                  latest = datetime.fromisoformat(str(latest_raw).replace("Z", "+00:00"))
+              except ValueError:
+                  latest = None
+              if latest is not None and latest.tzinfo is None:
+                  latest = latest.replace(tzinfo=timezone.utc)
+          age_min = (now - latest).total_seconds() / 60 if latest else None
+          age_str = f"{age_min:.1f} min" if age_min is not None else "unknown"
+          note(f"- source={source} stops={stats.get('stops')} services={stats.get('services')} arrivals={stats.get('arrivals')} hourly_stats={hourly}")
+          note(f"- latest_snapshot={latest_raw} age={age_str} (threshold 75 min)")
+
+          if age_min is None or age_min > 75:
+              note(f"- FAIL: latest_snapshot stale (age {age_str} > 75 min)")
+              fail.append(f"latest_snapshot stale (age {age_str} > 75 min)")
+              try:
+                  r = subprocess.run(["gh", "workflow", "run", "collect.yml", "--ref", "main"],
+                                     capture_output=True, text=True, timeout=30)
+                  detail = "" if r.returncode == 0 else f" (gh stderr: {(r.stderr or r.stdout).strip()})"
+                  note(f"- failsafe: dispatched collect-arrivals once via gh workflow run (exit {r.returncode}){detail}")
+              except Exception as e:
+                  note(f"- failsafe: dispatch failed: {e}")
+          else:
+              note("- freshness OK")
+
+          today = now.strftime("%Y-%m-%d")
+          if hourly == 0:
+              if today >= "2026-12-18":
+                  msg = (f"hourly_stats==0 on/after 2026-12-18 pg-hourly deadline (source={source}; "
+                         "git-mode hardcodes 0, prod is expected to be source=db)")
+                  note(f"- FAIL: {msg}"); fail.append(msg)
+              else:
+                  note(f"- WARN: hourly_stats==0 (source={source}) before 2026-12-18 deadline; "
+                       "pg-hourly (daily 04:23Z, raw-days 2) first success expected after 2026-12-17")
+
+          url = os.environ.get("DATABASE_URL", "")
+          if not url:
+              note("- DB size: skipped (DATABASE_URL secret empty)")
+          else:
+              try:
+                  import psycopg
+                  with psycopg.connect(url) as conn, conn.cursor() as cur:
+                      cur.execute("SELECT pg_database_size(current_database()), "
+                                  "pg_total_relation_size('arrivals'), pg_total_relation_size('hourly_stats')")
+                      db_bytes, arr_bytes, hr_bytes = cur.fetchone()
+                  note(f"- db_size_bytes={db_bytes} ({db_bytes / 1048576:.1f} MB)")
+                  note(f"- arrivals_size_bytes={arr_bytes} ({arr_bytes / 1048576:.1f} MB)")
+                  note(f"- hourly_stats_size_bytes={hr_bytes} ({hr_bytes / 1048576:.1f} MB)")
+                  if db_bytes > 350 * 1024 * 1024:
+                      note("- FAIL: database size exceeds 350MB threshold")
+                      fail.append(f"database size {db_bytes} bytes exceeds 350MB")
+              except Exception as e:
+                  note(f"- FAIL: DB size check failed: {e}"); fail.append(f"DB size check failed: {e}")
+
+          lines += ["", ("**FAIL:** " + "; ".join(fail)) if fail else "**OK**"]
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as fh:
+              fh.write("\n".join(lines) + "\n")
+          sys.exit(1 if fail else 0)
+          PY

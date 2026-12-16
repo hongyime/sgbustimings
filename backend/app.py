@@ -191,9 +191,16 @@ def stops() -> dict:
 def arrivals(stop_id: str) -> dict:
     client = redis_client()
     if client is not None:
-        cached = client.get(f"stop:{stop_id}:latest")
+        try:
+            cached = client.get(f"stop:{stop_id}:latest")
+        except Exception as exc:
+            logger.warning("redis cache get failed stop=%s err=%s", stop_id, type(exc).__name__)
+            cached = None
         if cached:
-            return {"source": "redis", "arrivals": json.loads(cached)}
+            try:
+                return {"source": "redis", "arrivals": json.loads(cached)}
+            except Exception as exc:
+                logger.warning("redis cache corrupt stop=%s err=%s", stop_id, type(exc).__name__)
     conn = db_conn()
     if conn is not None:
         try:
@@ -272,7 +279,7 @@ def git_history_rows(stop_id: str, service: str | None, days: int) -> list[dict]
 def history(
     stop_id: str,
     service: str | None = None,
-    days: int = Query(default=7, ge=1, le=90),
+    days: int = Query(default=7, ge=1, le=365),
 ) -> dict:
     conn = db_conn()
     if conn is None:

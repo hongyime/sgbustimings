@@ -57,6 +57,22 @@ class _FakeConn:
         pass
 
 
+class _RaisingRedis:
+    def get(self, key):
+        raise ConnectionError("redis down")
+
+    def setex(self, *args):
+        pass
+
+
+class _CorruptRedis:
+    def get(self, key):
+        return "not-json{"
+
+    def setex(self, *args):
+        pass
+
+
 def make_row(stop="54621", svc="71", snap="2026-12-14T13:44:14+00:00",
              eta="2026-12-14T13:50:14+00:00"):
     return {"snapshot_ts": snap, "stop_id": stop, "stop_name": "Blk 223",
@@ -141,6 +157,40 @@ class BackendFallbackTests(unittest.TestCase):
         self.assertTrue(rolled[0]["eta"].startswith(f"{today}T04:07:30"))
         raw = [r for r in out["rows"] if not r.get("rolled_up")]
         self.assertEqual(len(raw), 1)  # remote latest only, stale local ignored
+
+    def test_arrivals_falls_through_when_redis_get_raises(self):
+        backend_app.redis_client = lambda: _RaisingRedis()
+        backend_app.remote_latest_rows = lambda: [make_row()]
+        backend_app.latest_rows = lambda: []
+        out = backend_app.arrivals("54621")
+        self.assertEqual(out["source"], "git-data")
+        self.assertEqual(len(out["arrivals"]), 1)
+
+    def test_arrivals_falls_through_when_redis_value_corrupt(self):
+        backend_app.redis_client = lambda: _CorruptRedis()
+        backend_app.remote_latest_rows = lambda: [make_row()]
+        backend_app.latest_rows = lambda: []
+        out = backend_app.arrivals("54621")
+        self.assertEqual(out["source"], "git-data")
+        self.assertEqual(len(out["arrivals"]), 1)
+
+    def _history_client(self):
+        try:
+            from fastapi.testclient import TestClient
+        except ImportError:
+            self.skipTest("TestClient unavailable (httpx not installed)")
+        backend_app.remote_latest_rows = lambda: []
+        backend_app.latest_rows = lambda: []
+        backend_app.fetch_remote = lambda path, ttl=300.0: None
+        return TestClient(backend_app.app)
+
+    def test_history_days_365_accepted(self):
+        resp = self._history_client().get("/api/stops/54621/history?days=365")
+        self.assertEqual(resp.status_code, 200)
+
+    def test_history_days_366_rejected(self):
+        resp = self._history_client().get("/api/stops/54621/history?days=366")
+        self.assertEqual(resp.status_code, 422)
 
 
 if __name__ == "__main__":

@@ -65,6 +65,8 @@ jobs:
 
   pg-hourly:
     runs-on: ubuntu-latest
+    env:
+      PG_HOURLY_RETENTION_DAYS: ${{ vars.PG_HOURLY_RETENTION_DAYS || '365' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -76,4 +78,4 @@ jobs:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
         run: |
           if [ -z "$DATABASE_URL" ]; then echo "DATABASE_URL secret not set; skipping PG hourly job"; exit 0; fi
-          python scripts/rollup.py --raw-days 2 --hourly-days ${PG_HOURLY_RETENTION_DAYS:-90}
+          python scripts/rollup.py --raw-days 2 --hourly-days ${PG_HOURLY_RETENTION_DAYS:-365}

@@ -4,7 +4,7 @@
 Hot tier: raw arrivals rows younger than --raw-days (default 2) stay verbatim.
 Older rows are aggregated into hourly_stats (avg/max lead minutes per
 stop/service/hour) and then deleted from arrivals. hourly_stats is BOUNDED:
-rows older than --hourly-days (default $PG_HOURLY_RETENTION_DAYS or 90) are
+rows older than --hourly-days (default $PG_HOURLY_RETENTION_DAYS or 365) are
 pruned so the Postgres store stays inside free-tier-sized limits; the git
 data branch rollups are the forever archive. Run daily from GitHub Actions
 (rollup.yml pg-hourly job) with DATABASE_URL set.
@@ -19,7 +19,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--raw-days", type=int, default=2, help="keep raw arrivals this many days")
     parser.add_argument("--hourly-days", type=int,
-                        default=int(os.environ.get("PG_HOURLY_RETENTION_DAYS", "90")),
+                        default=int(os.environ.get("PG_HOURLY_RETENTION_DAYS", "365")),
                         help="keep hourly_stats this many days, prune older (bounded PG store)")
     parser.add_argument("--database-url", default=os.environ.get("DATABASE_URL", ""))
     parser.add_argument("--dry-run", action="store_true")

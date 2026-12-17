@@ -84,6 +84,26 @@ class _MemoryRedis:
         self.store[key] = value
 
 
+class _FakePooledConn:
+    def __init__(self, pool):
+        self._pool = pool
+
+    def close(self):
+        self._pool.returned.append(self)
+
+
+class _FakePool:
+    def __init__(self, *args, **kwargs):
+        self.returned = []
+
+    @staticmethod
+    def check_connection(conn):
+        return True
+
+    def getconn(self, timeout=None):
+        return _FakePooledConn(self)
+
+
 def make_row(stop="54621", svc="71", snap="2026-12-14T13:44:14+00:00",
              eta="2026-12-14T13:50:14+00:00"):
     return {"snapshot_ts": snap, "stop_id": stop, "stop_name": "Blk 223",
@@ -184,6 +204,26 @@ class BackendFallbackTests(unittest.TestCase):
         out = backend_app.arrivals("54621")
         self.assertEqual(out["source"], "git-data")
         self.assertEqual(len(out["arrivals"]), 1)
+
+    def test_db_conn_reuses_pool_when_available(self):
+        orig_db_conn = self._orig["db_conn"]
+        backend_app.DB_URL = "postgresql://fake/db"
+        backend_app.ConnectionPool = _FakePool
+        backend_app._db_pool = None
+        try:
+            conn = orig_db_conn()
+            conn.close()
+            pool = backend_app._db_pool
+            self.assertIsInstance(pool, _FakePool)
+            self.assertEqual(pool.returned, [conn])
+            conn2 = orig_db_conn()
+            self.assertIs(backend_app._db_pool, pool)
+            conn2.close()
+            self.assertEqual(len(pool.returned), 2)
+        finally:
+            backend_app.DB_URL = ""
+            backend_app.ConnectionPool = None
+            backend_app._db_pool = None
 
     def test_history_second_call_served_from_redis(self):
         fake = _MemoryRedis()

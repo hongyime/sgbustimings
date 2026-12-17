@@ -73,6 +73,17 @@ class _CorruptRedis:
         pass
 
 
+class _MemoryRedis:
+    def __init__(self):
+        self.store = {}
+
+    def get(self, key):
+        return self.store.get(key)
+
+    def setex(self, key, ttl, value):
+        self.store[key] = value
+
+
 def make_row(stop="54621", svc="71", snap="2026-12-14T13:44:14+00:00",
              eta="2026-12-14T13:50:14+00:00"):
     return {"snapshot_ts": snap, "stop_id": stop, "stop_name": "Blk 223",
@@ -173,6 +184,25 @@ class BackendFallbackTests(unittest.TestCase):
         out = backend_app.arrivals("54621")
         self.assertEqual(out["source"], "git-data")
         self.assertEqual(len(out["arrivals"]), 1)
+
+    def test_history_second_call_served_from_redis(self):
+        fake = _MemoryRedis()
+        backend_app.redis_client = lambda: fake
+        backend_app.remote_latest_rows = lambda: []
+        backend_app.latest_rows = lambda: []
+        calls = []
+
+        def fake_remote(path, ttl=300.0):
+            calls.append(path)
+            return None
+
+        backend_app.fetch_remote = fake_remote
+        first = backend_app.history("54621", "71", 30)
+        fetches_after_first = len(calls)
+        second = backend_app.history("54621", "71", 30)
+        self.assertEqual(first, second)
+        self.assertEqual(fetches_after_first, 30)
+        self.assertEqual(len(calls), fetches_after_first)
 
     def _history_client(self):
         try:

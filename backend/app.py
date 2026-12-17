@@ -35,6 +35,8 @@ WEB_DIR = Path(os.environ.get("WEB_DIR", "/app/web"))
 DATA_RAW_BASE = os.environ.get(
     "DATA_RAW_BASE", "https://raw.githubusercontent.com/hongyime/sgbustimings/data")
 _remote_cache: dict[str, tuple[float, bytes]] = {}
+# shortcut: TTL-only invalidation for cached history; 5 min staleness is fine for the chart.
+HISTORY_CACHE_TTL = 300
 
 
 def fetch_remote(path: str, ttl: float = 300.0) -> bytes | None:
@@ -281,62 +283,79 @@ def history(
     service: str | None = None,
     days: int = Query(default=7, ge=1, le=365),
 ) -> dict:
+    cache_key = f"history:{stop_id}:{service or ''}:{days}"
+    client = redis_client()
+    if client is not None:
+        try:
+            cached = client.get(cache_key)
+            if cached:
+                return json.loads(cached)
+        except Exception as exc:
+            logger.warning("redis history get failed key=%s err=%s", cache_key, type(exc).__name__)
     conn = db_conn()
     if conn is None:
-        rows = git_history_rows(stop_id, service, days)
-        return {"source": "git-rollups", "stop_id": stop_id, "rows": rows}
-    try:
-        with conn.cursor() as cur:
-            sql = (
-                "SELECT snapshot_ts, service_no, seq, eta, vehicle_type, load FROM arrivals "
-                "WHERE stop_id = %s AND snapshot_ts >= now() - (%s || ' days')::interval "
-            )
-            params: list = [stop_id, str(days)]
-            if service:
-                sql += "AND service_no = %s "
-                params.append(service)
-            sql += "ORDER BY snapshot_ts, service_no, seq"
-            cur.execute(sql, params)
-            rows = [
-                {
-                    "snapshot_ts": r[0].isoformat(),
-                    "service_no": r[1],
-                    "seq": r[2],
-                    "eta": r[3].isoformat(),
-                    "vehicle_type": r[4],
-                    "load": r[5],
-                }
-                for r in cur.fetchall()
-            ]
-            hourly_sql = (
-                "SELECT hour, service_no, avg_lead_minutes FROM hourly_stats "
-                "WHERE stop_id = %s AND hour >= now() - (%s || ' days')::interval "
-                "AND hour < now() - interval '48 hours' "
-            )
-            hourly_params: list = [stop_id, str(days)]
-            if service:
-                hourly_sql += "AND service_no = %s "
-                hourly_params.append(service)
-            hourly_sql += "ORDER BY hour, service_no"
-            cur.execute(hourly_sql, hourly_params)
-            for hour, service_no, avg_lead in cur.fetchall():
-                rows.append({
-                    "snapshot_ts": hour.isoformat(),
-                    "service_no": service_no,
-                    "seq": 1,
-                    "eta": (hour + timedelta(minutes=float(avg_lead))).isoformat(),
-                    "vehicle_type": None,
-                    "load": None,
-                    "rolled_up": True,
-                })
-            rows.sort(key=lambda r: (r["snapshot_ts"], r["service_no"], r["seq"]))
-            if not rows:
-                return {"source": "git-rollups", "stop_id": stop_id,
-                        "rows": git_history_rows(stop_id, service, days)}
-        source = "db+hourly" if any(r.get("rolled_up") for r in rows) else "db"
-        return {"source": source, "stop_id": stop_id, "rows": rows}
-    finally:
-        conn.close()
+        result = {"source": "git-rollups", "stop_id": stop_id,
+                  "rows": git_history_rows(stop_id, service, days)}
+    else:
+        try:
+            with conn.cursor() as cur:
+                sql = (
+                    "SELECT snapshot_ts, service_no, seq, eta, vehicle_type, load FROM arrivals "
+                    "WHERE stop_id = %s AND snapshot_ts >= now() - (%s || ' days')::interval "
+                )
+                params: list = [stop_id, str(days)]
+                if service:
+                    sql += "AND service_no = %s "
+                    params.append(service)
+                sql += "ORDER BY snapshot_ts, service_no, seq"
+                cur.execute(sql, params)
+                rows = [
+                    {
+                        "snapshot_ts": r[0].isoformat(),
+                        "service_no": r[1],
+                        "seq": r[2],
+                        "eta": r[3].isoformat(),
+                        "vehicle_type": r[4],
+                        "load": r[5],
+                    }
+                    for r in cur.fetchall()
+                ]
+                hourly_sql = (
+                    "SELECT hour, service_no, avg_lead_minutes FROM hourly_stats "
+                    "WHERE stop_id = %s AND hour >= now() - (%s || ' days')::interval "
+                    "AND hour < now() - interval '48 hours' "
+                )
+                hourly_params: list = [stop_id, str(days)]
+                if service:
+                    hourly_sql += "AND service_no = %s "
+                    hourly_params.append(service)
+                hourly_sql += "ORDER BY hour, service_no"
+                cur.execute(hourly_sql, hourly_params)
+                for hour, service_no, avg_lead in cur.fetchall():
+                    rows.append({
+                        "snapshot_ts": hour.isoformat(),
+                        "service_no": service_no,
+                        "seq": 1,
+                        "eta": (hour + timedelta(minutes=float(avg_lead))).isoformat(),
+                        "vehicle_type": None,
+                        "load": None,
+                        "rolled_up": True,
+                    })
+                rows.sort(key=lambda r: (r["snapshot_ts"], r["service_no"], r["seq"]))
+                if not rows:
+                    result = {"source": "git-rollups", "stop_id": stop_id,
+                              "rows": git_history_rows(stop_id, service, days)}
+                else:
+                    source = "db+hourly" if any(r.get("rolled_up") for r in rows) else "db"
+                    result = {"source": source, "stop_id": stop_id, "rows": rows}
+        finally:
+            conn.close()
+    if client is not None:
+        try:
+            client.setex(cache_key, HISTORY_CACHE_TTL, json.dumps(result))
+        except Exception as exc:
+            logger.warning("redis history set failed key=%s err=%s", cache_key, type(exc).__name__)
+    return result
 
 
 @app.get("/api/stats")

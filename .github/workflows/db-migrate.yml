@@ -1,0 +1,22 @@
+name: db-migrate
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  migrate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply idempotent index migrations (CONCURRENTLY, no table lock)
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          if [ -z "$DATABASE_URL" ]; then echo "DATABASE_URL secret not set; nothing to migrate"; exit 1; fi
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 \
+            -c "CREATE INDEX CONCURRENTLY IF NOT EXISTS arrivals_stop_service_time_idx ON arrivals (stop_id, service_no, snapshot_ts DESC);"
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 \
+            -c "SELECT indexname FROM pg_indexes WHERE tablename = 'arrivals' ORDER BY indexname;"

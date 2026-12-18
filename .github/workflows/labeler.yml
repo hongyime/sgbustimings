@@ -1,7 +1,11 @@
 # .github/workflows/labeler.yml
+# pull_request, not pull_request_target: GitHub blocks pull_request_target on
+# public repos by default (Actions event policy), which killed this workflow at
+# startup with zero jobs. Known limit: fork PRs get a read-only token and are
+# not labelled.
 name: "Pull Request Labeler"
 on:
-  pull_request_target: # This trigger is generally safer for labeler actions
+  pull_request:
     types:
       - opened
       - reopened

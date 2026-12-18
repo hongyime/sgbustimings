@@ -1,5 +1,9 @@
 # STATE
 
+## 2026-12-18 - Labeler startup_failure fixed; CI/Vercel/DB sweep
+- `Pull Request Labeler` had been `startup_failure` with zero jobs since 2026-12-13-ish: GitHub blocks `pull_request_target` on public repos by default (Actions event policy). Switched labeler.yml to `pull_request`; fork PRs get a read-only token and stay unlabelled (documented in the file). Dependabot PRs were already excluded by the job `if`.
+- Sweep: collect-arrivals, rollup, watchdog (latest), auto-merge workflows all green; one watchdog failure 2026-12-17T20:15Z self-cleared (next run green) - watchdog is designed to fail red on staleness. Vercel: production Ready for 7f9acd5, data-branch previews skipped (Canceled). Supabase: /health db+redis+git_data true, /api/stats source=db.
+
 ## 2026-12-17 - Prod DB index + connection pool + deploy triage
 - Added `arrivals_stop_service_time_idx (stop_id, service_no, snapshot_ts DESC)` to db/schema.sql and dispatched `.github/workflows/db-migrate.yml` (workflow_dispatch, psql CONCURRENTLY against the DATABASE_URL secret) to apply it to the prod Supabase DB without a table lock.
 - Backend now reuses PostgreSQL connections via `psycopg_pool` (checked out per request, validated on checkout, returned on close) instead of a fresh TLS connect per request; falls back to `psycopg.connect` when the pool package is absent. `psycopg_pool==3.3.4` pinned; db-migrate run 50076720027 created `arrivals_stop_service_time_idx` in prod (verified in pg_indexes output). Tests 37 pass, 1 PG skip.

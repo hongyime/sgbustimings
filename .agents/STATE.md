@@ -1,5 +1,8 @@
 # STATE
 
+## 2026-12-18 - CodeQL action pin aligned after dependency merges
+- Baseline fast-forwarded 3d5eef0 -> 1852c73 (five reviewed Dependabot action-only PRs merged). CodeQL run 50229318495 failed because init/analyze were on github/codeql-action 4.39.6 (8195958) while autobuild still pinned 4.38.2 (2892aa5); autobuild now uses the same 4.39.6 SHA. Only .github/workflows/codeql.yml changed (plus this state/journal). YAML parses (pyyaml), all three codeql-action pins are one SHA, old SHA count 0.
+
 ## 2026-12-18 - Labeler startup_failure fixed; CI/Vercel/DB sweep
 - `Pull Request Labeler` had been `startup_failure` with zero jobs since 2026-12-13-ish: GitHub blocks `pull_request_target` on public repos by default (Actions event policy). Switched labeler.yml to `pull_request`; fork PRs get a read-only token and stay unlabelled (documented in the file). Dependabot PRs were already excluded by the job `if`.
 - Sweep: collect-arrivals, rollup, watchdog (latest), auto-merge workflows all green; one watchdog failure 2026-12-17T20:15Z self-cleared (next run green) - watchdog is designed to fail red on staleness. Vercel: production Ready for 7f9acd5, data-branch previews skipped (Canceled). Supabase: /health db+redis+git_data true, /api/stats source=db.

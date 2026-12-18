@@ -6,7 +6,7 @@
 
 ## 2026-12-17 - Prod DB index + connection pool + deploy triage
 - Added `arrivals_stop_service_time_idx (stop_id, service_no, snapshot_ts DESC)` to db/schema.sql and dispatched `.github/workflows/db-migrate.yml` (workflow_dispatch, psql CONCURRENTLY against the DATABASE_URL secret) to apply it to the prod Supabase DB without a table lock.
-- Backend now reuses PostgreSQL connections via `psycopg_pool` (checked out per request, validated on checkout, returned on close) instead of a fresh TLS connect per request; falls back to `psycopg.connect` when the pool package is absent. `psycopg_pool==3.3.4` pinned; db-migrate run 50076720027 created `arrivals_stop_service_time_idx` in prod (verified in pg_indexes output). Tests 37 pass, 1 PG skip.
+- REVERTED the `psycopg_pool` connection reuse 2026-12-18: prod `/health` went db:false and Vercel logs showed `database pool checkout failed err=PoolTimeout`, so pool config is unsafe in this frozen-thawed serverless runtime; direct `psycopg.connect` per request restored. db-migrate run 50076720027 created `arrivals_stop_service_time_idx` in prod (verified in pg_indexes output). Do not re-add a pool without proving it against the live function.
 - Vercel failure emails were data-branch previews (orphan data branch has no app code); Ignored Build Step now skips them, newest data preview is Canceled not Error, production deployments Ready.
 
 ## 2026-12-17 - History Redis cache + Vercel data-branch deploy errors triaged

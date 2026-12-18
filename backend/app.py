@@ -6,7 +6,6 @@ import io
 import json
 import logging
 import os
-import threading
 import time
 import urllib.error
 import urllib.request
@@ -25,11 +24,6 @@ try:
     import redis
 except ImportError:  # pragma: no cover
     redis = None  # type: ignore[assignment]
-
-try:
-    from psycopg_pool import ConnectionPool
-except ImportError:  # pragma: no cover
-    ConnectionPool = None  # type: ignore[assignment]
 
 app = FastAPI(title="sgbustimings")
 logger = logging.getLogger("sgbustimings")
@@ -70,26 +64,9 @@ def remote_latest_rows() -> list[dict]:
         return []
 
 
-_db_pool = None
-_db_pool_lock = threading.Lock()
-
-
 def db_conn():
-    global _db_pool
     if psycopg is None or not DB_URL:
         return None
-    if ConnectionPool is not None:
-        if _db_pool is None:
-            with _db_pool_lock:
-                if _db_pool is None:
-                    _db_pool = ConnectionPool(
-                        DB_URL, min_size=0, max_size=4, timeout=10,
-                        check=ConnectionPool.check_connection, open=True)
-        try:
-            return _db_pool.getconn(timeout=10)
-        except Exception as exc:
-            logger.warning("database pool checkout failed err=%s", type(exc).__name__)
-            return None
     try:
         return psycopg.connect(DB_URL)
     except Exception as exc:

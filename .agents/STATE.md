@@ -1,6 +1,13 @@
 # STATE
 
-## 2026-12-19 - Labeler trigger restored to pull_request (UNCOMMITTED)
+## 2026-12-19 - A-series spec checkpoint APPROVED (SPEC.md; no code)
+- 1C resolved: population lens is a name-joined, explicitly dual-vintage comparison - GHS2025 population on URA MP2019 areas vs MP2025 geometry, exact uppercase names 55/55 both directions (user-verified; Singapore Open Data Licence user-verified). Raw stops/services primary; per-10k only with both vintage labels, visible mismatch note and raw counts; no spatial allocation, no choropleth, no boundary-identity claim. Bundled JSON = _meta + 55 area totals; invalid shape/count fails closed.
+- 2B: the selected-stop board is the Recorded ETA state view (snapshot date+time, source, "Prediction snapshot - not vehicle location."); no vehicle map/marker/position API.
+- 400 m straight-line stop-access proxy is a separately named lens (not walking distance, catchment, frequency or location). PWA stays deferred (absence regression assertion). BusRouter is a gated reference/topology candidate only (no MapLibre/deck/PMTiles/PWA).
+- Next: A1 board contract + honesty/PWA tests, A2 population lens, A3 400 m proxy; A4 superseded, A5 gated. Nothing implemented yet.
+- Blockers: B1 population asset download/_meta/sha256; B3 BusRouter topology metadata.
+
+## 2026-12-19 - Labeler trigger restored to pull_request (shipped 1b0388e)
 - Template sync 64a12e8 put `.github/workflows/labeler.yml` back on `pull_request_target`, which GitHub blocks on this public repo (startup_failure with zero jobs, recorded earlier). Trigger changed back to `pull_request`; the job `if` (dependabot exclusion), permissions and steps are untouched, and the stale inline comment claiming pull_request_target is safer was dropped with the trigger. Known limit unchanged: fork PRs get a read-only token and are not labelled. YAML parses; no workflow uses pull_request_target anymore.
 
 ## 2026-12-19 - V1 Service Diversity Explorer implemented and shipped (57a61b3 on main)

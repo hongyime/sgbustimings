@@ -1,6 +1,7 @@
 # Spec: sgbustimings (deliverable 06)
 
 Date: 2026-12-13 · Author: Sisyphus (grill with Bryan) · Status: REVIEW
+Amended: 2026-12-19 · A-series (access lenses, ETA-state honesty, BusRouter gate) · Status: APPROVED
 Research evidence: `docs/research/06-sgbustimings.md`.
 
 ## Problem
@@ -21,6 +22,21 @@ history charts.
 - Sub-minute polling or a permanently running local collector (locked: Actions cron only).
 - Turn-by-turn journey planning or fare logic.
 - Publishing raw snapshot JSON to git when a database is configured (git is the fallback store only).
+
+### A-series non-goals (locked 2026-12-19)
+
+- **PWA explicitly deferred**: no service worker, manifest, offline cache, install prompt or
+  push notifications. Revisit only on an explicit offline-use request.
+- **No claimed bus position or vehicle location** (locked 2B): `bus.getArrivals` returns ETA
+  state, never coordinates. No bus markers, no "bus is here" copy, no ETA-derived position
+  presented as fact.
+- **No heavy map stack**: no MapLibre, deck.gl, PMTiles or BusRouter's PWA stack; the existing
+  Leaflet + OpenStreetMap tile layer stays.
+- **No walk-network distance, isochrones or catchment-population claims** from the 400 m proxy.
+- **No silent cross-vintage normalization and no implied spatial allocation**: GHS 2025
+  population (MP2019 planning areas) may be name-joined to MP2025 geometry only as an
+  explicitly dual-vintage comparison with a visible mismatch note; never as a claim that
+  boundaries are identical or that population is spatially allocated to MP2025 polygons.
 
 ## Design
 
@@ -53,6 +69,158 @@ history charts.
   `scripts/rollup.py` prunes hourly_stats daily); git rollups remain the forever archive.
   No GHCR publishing (local builds).
 
+## A-series amendment (2026-12-19): access lenses + ETA-state view
+
+Locked decisions: **(1C, resolved 2026-12-19)** ship BOTH neighbourhood-access lenses -
+planning-area + population as a name-joined, explicitly dual-vintage comparison
+(`GHS2025/MP2019` population vs `MP2025` geometry), and a separately named 400 m straight-line
+stop-access proxy; **(2B)** ship an ETA-state view only, never a claimed bus position or
+location. PWA stays deferred.
+
+### Domain terms (normative)
+
+Not interchangeable, in code, API fields or UI copy.
+
+| Term | Definition | Evidence the archive actually has |
+|---|---|---|
+| **Prediction snapshot** | One `bus.getArrivals` fetch for one stop at `snapshot_ts`, holding per service `seq` 1..3 with `eta`, `vehicle_type`, `load`. | `arrivals` rows sharing `(snapshot_ts, stop_id)`; `data/snapshots/<ts>.jsonl`; merged `latest.json`. |
+| **Recorded ETA state** | One `(snapshot_ts, stop, service, seq)` record: the ETA timestamp the source claimed at that instant and its derived minutes-to-arrival. A claim recorded at a time, not a bus. | One `arrivals` row, or an `hourly_stats` aggregate. |
+| **Inferred appearance** | A hypothesis that consecutive ETA states refer to the same approaching vehicle (e.g. a countdown decreasing across snapshots). Always labelled inferred; wrong whenever the source reassigns a `seq` slot. | Derived only; never stored or shown as fact. |
+| **ETA elapsed** | `snapshot_ts > eta` for a recorded state. A clock fact. | Derived from a row. |
+| **Confirmed arrival** | An arrival proven by observing a vehicle at the stop. **This archive cannot produce one** - it never observes vehicles, only ETAs. "Arrived" wording may only mean "ETA elapsed" and must say so. | None. |
+| **Vehicle position** | Physical location of a bus at a time. Not available from this source. | None. |
+
+Legacy identifiers: the `arrivals` table, the `/api/stops/{id}/arrivals` endpoint and the
+"Arrivals board" label are storage/UI names for recorded ETA states. They never imply a
+confirmed arrival or a vehicle position, and this amendment does not require renaming them.
+
+### 2B - Recorded ETA state view (observable user-facing contract)
+
+The existing selected-stop board is the **Recorded ETA state** view. For a selected stop it
+always shows:
+
+- the capture timestamp of the snapshot (`snapshot_ts` as date + time, not just `HH:MM`);
+- the source actually served (`redis`, `db`, `git-data` or `latest.json`);
+- the statement **"Prediction snapshot - not vehicle location."**
+
+When no snapshot exists it shows "no recorded snapshot" with the source, never a fabricated
+timestamp. Countdown badges remain derived from the recorded ETA and the capture time. There
+is no vehicle map, vehicle marker or position API; the stop map shows stops only.
+
+### Lens A - planning-area + population (resolved: name-joined, dual-vintage)
+
+- Geometry: existing MP2025 planning areas (`data/planning_areas.geojson`, URA Master Plan 2025,
+  55 areas; raw file unmodified, provenance and sha256 in `.agents/STATE.md`).
+- Stops: `data/stops.json` assigned by point-in-polygon (existing `planning_area_for`,
+  unsimplified polygons).
+- Population: SingStat GHS 2025 planning-area totals, dataset
+  `d_c5001956eb3cba0d6805f7c28f53d4db` (`Name` / `Total`), joined by **exact uppercase area
+  name**. User-verified 2026-12-19: 55 population rows, all 55 names match the MP2025 GeoJSON
+  names, 0 unmatched in each direction.
+- **Dual-vintage rule (resolved 1C)**: population is `GHS2025/MP2019`; geometry is `MP2025`.
+  Name equality is a join, **not** boundary identity and **not** spatial allocation.
+  - `population_mapping_status = "name-joined-dual-vintage"` when the join has 0 unmatched in
+    both directions; otherwise `"partial"` and ratios are `null` for unmatched areas.
+  - Raw services and stops stay primary. `stops_per_10k` (and any client-side
+    `services_per_10k`) is allowed only when the response carries both vintage labels, a
+    visible mismatch note, the raw population and the coverage counts.
+  - Every area shows: population, the source MP2019 area name, stops, and stops-per-10k.
+  - No population choropleth: painting population onto MP2025 polygons would imply allocation.
+  - Unmatched areas on either side are reported, never dropped.
+- **Bundled asset shape**: `data/population_ghs2025.json` contains `_meta` plus exactly the 55
+  uppercase planning-area totals - no geometry, subzones or other columns. `_meta` carries
+  publisher, dataset ID, population vintage, area vintage, retrieved date, licence URL/name and
+  sha256. The backend fails closed (`source=unavailable`, population and ratios `null`) on an
+  invalid JSON shape, duplicate or missing names, or any count other than 55.
+
+### Lens B - 400 m straight-line stop-access proxy
+
+- Exact product name: **"400 m straight-line stop-access proxy"**.
+- Method: haversine straight-line distance between stop coordinates; radius 400 m.
+- Per stop: nearest-stop distance and neighbour count within 400 m. Per area: stops with at
+  least one neighbour within 400 m (count and share) and median nearest-stop distance.
+- It is a stop-proximity/density proxy. It is **not** walking distance, network distance,
+  catchment population, service frequency or vehicle location, and the UI must say so next
+  to the name.
+
+### Data sources, vintages and mismatch handling
+
+| Asset | Source | Vintage | Gate |
+|---|---|---|---|
+| `data/planning_areas.geojson` | URA via data.gov.sg `d_2cc750190544007400b2cfd5d7f53209` | MP2025 | Provenance + sha256 recorded; served by `/api/explorer/boundary`. |
+| `data/stops.json` | BusRouter SG public mirror of LTA DataMall | Registry frozen 2026-12-13 | Re-bootstrap is a versioned event, not a routine fetch. |
+| `data/population_ghs2025.json` | SingStat GHS 2025, dataset `d_c5001956eb3cba0d6805f7c28f53d4db` (`Name` / `Total`) | Population areas = URA MP2019 | **Not in repo yet** (blocker B1). 55 rows; the 55/55 name match and the Singapore Open Data Licence (free reuse) are user-verified 2026-12-19. Pending: pinned asset download, `_meta` (publisher, dataset id, population/area vintage, retrieved date, licence URL/name, sha256). Bundled shape = `_meta` + the 55 area totals only; invalid shape/count fails closed. |
+| Area join | Exact uppercase planning-area name | GHS2025/MP2019 vs MP2025 | **Resolved**: name-joined dual-vintage comparison only; no mapping file, no allocation weights, no boundary-identity claim. |
+
+Mismatch rules: population is joined only by exact uppercase name, never by code or fuzzy
+match; if either dataset is re-vintaged, the join counts are re-verified before ratios
+reappear; every response names both vintages and carries the mismatch note; no field may
+describe population as allocated to MP2025 polygons.
+
+### BusRouter SG - reference/topology candidate (gated)
+
+BusRouter SG (cheeaun) is already the stop-registry reference. It is a **candidate** for
+route/shape topology only, under this gate:
+
+1. Record dataset URL, retrieval date, version/commit or file hash, licence and attribution
+   ("Bus data © LTA, via BusRouter SG / cheeaun"; OSM where applicable).
+2. Pin one version: no unversioned `latest` fetch at collector or request time; a derived
+   topology artefact must be reproducible from the recorded version + checksum.
+3. No UI or API consumes topology until (1)-(2) are recorded and the derived artefact passes
+   a diff check against the pinned source.
+4. Rejected: MapLibre, deck.gl, PMTiles and BusRouter's PWA/service-worker stack.
+
+Status: reference only. No topology task is unblocked by this spec.
+
+### API contract - `GET /api/access` (new, read-only, no DB)
+
+```json
+{
+  "source": "registry | unavailable",
+  "boundary_vintage": "<same URA MP2025 string as /api/explorer>",
+  "geometry_vintage": "MP2025",
+  "population_vintage": {
+    "name": "SingStat GHS 2025",
+    "area_vintage": "URA MP2019 planning areas",
+    "label": "GHS2025/MP2019",
+    "dataset_id": "d_c5001956eb3cba0d6805f7c28f53d4db",
+    "join_method": "exact uppercase planning-area name",
+    "join_result": {"population_rows": 55, "geometry_areas": 55, "unmatched_population": 0, "unmatched_geometry": 0},
+    "mapping_status": "name-joined-dual-vintage | partial | unavailable",
+    "mismatch_note": "Population is GHS 2025 on URA MP2019 planning areas; geometry is URA MP2025. Name equality does not imply identical boundaries or spatial allocation. Per-10k values are a dual-vintage comparison only."
+  },
+  "proxy": {
+    "name": "400 m straight-line stop-access proxy",
+    "radius_m": 400,
+    "method": "haversine straight-line",
+    "does_not_mean": ["walking distance", "network distance", "catchment population", "service frequency", "vehicle location"]
+  },
+  "matched_stops": 0,
+  "unmatched_stops": 0,
+  "unmatched_population_areas": [],
+  "areas": [{
+    "code": "<MP2025 PLN_AREA_C>",
+    "name": "<MP2025 PLN_AREA_N>",
+    "region": "<REGION_N>",
+    "stops": 0,
+    "stops_with_neighbour_400m": 0,
+    "share_with_neighbour_400m": 0.0,
+    "median_nearest_stop_m": 0.0,
+    "population": null,
+    "population_area_mp2019": null,
+    "population_mapping_status": "name-joined-dual-vintage | partial | unmatched | unavailable",
+    "stops_per_10k": null
+  }]
+}
+```
+
+Shares are fractions 0..1 (3 decimals); distances are metres (1 decimal); `population` is an
+integer or null. `stops_per_10k` is non-null only when `mapping_status` is
+`name-joined-dual-vintage`, the mismatch note is present and raw counts are present. No field
+carries an allocation weight. `/api/explorer` and `/api/explorer/boundary` keep their current
+contracts. `/api/access` adds no archive query; the UI joins it to explorer data by MP2025 area
+code.
+
 ## Invariants
 
 - V1: Every collector run ends with a complete `latest.json` or a loud failure (no partial writes).
@@ -60,6 +228,9 @@ history charts.
 - V3: Backend never hard-depends on Redis or DB being populated — JSON fallback serves the board.
 - V4: Polling stays serial-per-stop-pool courtesy-bounded (bounded concurrency, retry ×2, 20 s timeout).
 - V5: No credentials in repo; DB connection only via `DATABASE_URL` env/secret.
+- V6: Every access figure names both vintages; the name join is a dual-vintage comparison only - never spatial allocation or a claim that MP2019 and MP2025 boundaries are identical.
+- V7: The product renders and states recorded ETA state only - never a vehicle position or a confirmed arrival it cannot prove.
+- V8: The 400 m proxy is always labelled "400 m straight-line stop-access proxy" and never presented as walking distance or population catchment.
 
 ## Tasks
 
@@ -72,6 +243,38 @@ history charts.
 - T7: Retention tiers — git rollups kept forever (`scripts/rollup_git.py`); PG hourly bounded to 90d with daily prune (`scripts/rollup.py --hourly-days`, bounds Supabase free-tier growth that doc 06 flagged as 'weeks, not months' under keep-forever PG)
 - R1: Canonical stop-list source — RESOLVED 2026-12-13: BusRouter public JSON (no key); DataMall BusStops API remains the first-party alternative if a free AccountKey is ever registered
 
+### A-series tasks (2026-12-19; spec only, not implemented)
+
+- A0: Definitions — the glossary above is normative for all new fields and copy. Blocked-by: none.
+- A1: ETA-state honesty + Recorded ETA state view (2B) — make the selected-stop board the
+  explicit Recorded ETA state view per the 2B contract; rename position/confirmed-arrival
+  wording (legacy `arrivals` identifiers may stay).
+  Files: `web/index.html`, `backend/app.py`, `tests/test_frontend_markup.py`,
+  `tests/test_backend_fallback.py`.
+  Acceptance: for any selected stop the board shows capture `snapshot_ts` (date + time),
+  `source` and "Prediction snapshot - not vehicle location."; when empty it shows "no recorded
+  snapshot" plus source; no new vehicle map, marker or position API; the forbidden-term test
+  fails on position/confirmed-arrival claims and on any marker representing a vehicle (stop
+  markers stay allowed); PWA-absence assertion (no manifest link or file, no service-worker
+  registration or file).
+  Visual proof: Playwright screenshot of the board at 390 px and 1280 px, light and dark,
+  showing timestamp + source + disclaimer; 0 console errors.
+  Blocked-by: A0.
+- A2: Population provenance + dual-vintage lens — add `data/population_ghs2025.json` with
+  `_meta`; implement `/api/access` joining by exact uppercase name (55/55, 0 unmatched), with
+  both vintage labels, the mismatch note, raw counts and `stops_per_10k`; render the note next
+  to every per-10k value; add the 55/55 contract test. Blocked-by: B1, A0.
+- A3: 400 m proxy — per-stop nearest distance/neighbours and per-area aggregates; Leaflet
+  `L.circle` radius 400 for the selected stop with the exact lens name; unit test with 399/401 m
+  fixtures. Blocked-by: A0.
+- A4: SUPERSEDED 2026-12-19 by the name-joined dual-vintage decision (1C) — no mapping file,
+  no allocation weights. Kept only as the record that a boundary-correspondence mapping was
+  considered and is not required.
+- A5: BusRouter topology spike — record version/licence/hash, build a local topology artefact,
+  run the diff check; no user-facing change. Blocked-by: B3.
+- A6: Proof + rollout — run the gates below and deploy in rollout order. Blocked-by: A1-A3
+  (A5 optional).
+
 ## Verification
 
 | Check | How |
@@ -81,6 +284,54 @@ history charts.
 | Backend | `GET /health`, `/api/stats`, `/api/stops` on :18080 |
 | CI | `.github/workflows/ci.yml`: py_compile + live one-stop collector smoke |
 | Cron | Actions `collect` run every 15 min; JSON-fallback commits only when no DB secret |
+
+## A-series acceptance criteria
+
+1. Glossary: UI copy and new API fields use recorded/predicted ETA wording; the legacy `arrivals` identifiers never imply a confirmed arrival; the forbidden-term test passes.
+2. `/api/access` returns every MP2025 planning area with `population_mapping_status`; `stops_per_10k` is non-null only when both vintage labels, the mismatch note, raw population and coverage counts are present.
+3. Wherever population appears, "MP2019" is named; wherever area geometry is named, "MP2025" is named.
+4. Population join: exactly 55 population rows against 55 MP2025 areas, exact uppercase name match 55/55 in both directions (0 unmatched each), no allocation-weight field, and no population value used to color MP2025 polygons; a mismatch is reported, never dropped.
+5. Proxy unit test: stops at 399 m are neighbours, at 401 m are not, identical coordinates give 0 m; output is deterministic.
+6. No position claims: no marker layer representing a vehicle (stop markers stay allowed) and no copy matching `/bus (location|position)|live bus map|where is the bus/i`.
+7. `/api/explorer` and `/api/explorer/boundary` contracts unchanged (existing tests pass).
+8. Full suite: existing 43 unittest (1 PG skip) plus the new tests pass; no CI workflow change.
+9. Selected-stop board always shows capture timestamp, source and "Prediction snapshot - not vehicle location." (or "no recorded snapshot" + source when empty); no vehicle map, marker or position API.
+10. PWA absence regression: no manifest link or file, no service-worker registration or file.
+
+## A-series proof gates (all required before A6 is done)
+
+- **Performance**: `/api/access` warm p95 < 250 ms and peak < 5 MB on the local dataset; no DB
+  query in its request path; the 365-day explorer cost is unchanged. Record cold-start cost if
+  measured on Vercel.
+- **Security**: no new secrets or env vars; population/boundary assets are public and bundled
+  (`vercel.json` includeFiles), never fetched at request time; no new user input, external
+  origin or CORS change; all interpolated strings keep the existing `esc()`.
+- **Accessibility**: axe-core WCAG 2.1 A/AA 0 violations in light and dark; lens toggle and
+  area list keyboard reachable; the 400 m circle is decorative (`aria-hidden`) or has an
+  accessible name; tables keep captions and `th scope`; status regions stay polite.
+- **Visual proof**: Playwright screenshots at 390 px and 1280 px, light and dark, showing the
+  population column + both vintage labels + mismatch note, the 400 m circle and the legend;
+  0 console errors; existing sections unchanged. Assert the Leaflet circle radius is exactly
+  400 and that no population value colors a planning-area polygon.
+
+## A-series rollout order
+
+1. A1 Recorded ETA state board contract + honesty/forbidden-claim/PWA tests (no data, no new endpoint).
+2. A2 population provenance, name-joined dual-vintage lens (55/55), mismatch note, per-10k only under that label.
+3. A3 400 m proxy + circle.
+4. A4 superseded (no mapping or allocation step).
+5. A5 BusRouter topology spike behind its gate (no deploy).
+6. A6 gates, then deploy backend (`/api/access`) first and frontend second; the frontend
+   degrades to "population unavailable" if the endpoint fails. No DB migration.
+
+## A-series blockers
+
+- **B1**: `data/population_ghs2025.json` is still not in the repo. Dataset
+  `d_c5001956eb3cba0d6805f7c28f53d4db` is identified; its 55/55 name match and the Singapore
+  Open Data Licence (free reuse) are user-verified (2026-12-19). Pending only: pinned asset
+  download, `_meta` and sha256. It was not downloaded in this task.
+- **B2**: RESOLVED 2026-12-19 - exact uppercase name join replaces the mapping; per-10k is allowed under the dual-vintage labels and mismatch note.
+- **B3**: BusRouter topology version/licence/hash are not recorded; the gate is not passed.
 
 ## Risks
 
@@ -104,3 +355,9 @@ history charts.
   seen-at-least-once coverage, not single-cycle coverage at night).
 - Git fallback snapshots at full-network scale are large — Postgres is the intended primary store (V3 JSON is dev/fallback only).
 - Actions cron jitter (5–15 min) makes "15-min cadence" approximate — acceptable for the locked design; history timestamps are taken at fetch time, never assumed.
+- A-series display risks: a per-10k value can be misread as population spatially allocated to
+  MP2025 polygons or as proof the boundaries are identical (mitigated: dual-vintage labels,
+  visible mismatch note, raw counts primary, no choropleth); the 400 m straight-line proxy
+  overstates access because it ignores barriers and the walking network (mitigated: exact name
+  plus the "does not mean" list). No new source can silently replace either: the vintage rule
+  and the glossary are invariants V6-V8.

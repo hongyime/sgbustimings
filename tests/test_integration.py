@@ -9,6 +9,16 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 
 DB_URL = os.environ.get("TEST_DATABASE_URL", "")
+MIGRATIONS = ROOT / "db" / "migrations"
+DISPERSION_FIELDS = (
+    "valid_samples", "min_lead_minutes", "stddev_lead_minutes",
+    "p50_lead_minutes", "p90_lead_minutes",
+)
+
+
+def migration_sql(direction: str) -> str:
+    return (MIGRATIONS / f"2026-12-19-hourly-dispersion.{direction}.sql").read_text(
+        encoding="utf-8")
 
 
 def make_stop(snapshot_ts: str, eta: str):
@@ -37,6 +47,102 @@ class CollectorDbIntegrationTests(unittest.TestCase):
                 )
                 cur.execute((ROOT / "db" / "schema.sql").read_text(encoding="utf-8"))
             conn.commit()
+
+    def test_dispersion_fields_populate_from_valid_predictions(self):
+        import psycopg
+
+        hour = datetime.now(timezone.utc).replace(
+            minute=0, second=0, microsecond=0) - timedelta(days=10)
+        with psycopg.connect(DB_URL) as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "INSERT INTO stops(stop_id, name) VALUES ('54621', 'Blk 223') "
+                    "ON CONFLICT DO NOTHING")
+                cur.execute(
+                    "INSERT INTO services(service_no) VALUES ('71') ON CONFLICT DO NOTHING")
+                for lead in (10, 20, 240):
+                    cur.execute(
+                        "INSERT INTO arrivals(snapshot_ts, stop_id, service_no, seq, eta) "
+                        "VALUES (%s, '54621', '71', 1, %s)",
+                        (hour, hour + timedelta(minutes=lead)),
+                    )
+            conn.commit()
+        subprocess.run(
+            [sys.executable, str(ROOT / "scripts" / "rollup.py"), "--raw-days", "2",
+             "--hourly-days", "90", "--database-url", DB_URL],
+            check=True, capture_output=True, text=True,
+        )
+        with psycopg.connect(DB_URL) as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT samples, max_lead_minutes, valid_samples, min_lead_minutes, "
+                    "stddev_lead_minutes, p50_lead_minutes, p90_lead_minutes "
+                    "FROM hourly_stats WHERE stop_id = '54621' AND service_no = '71'")
+                row = cur.fetchone()
+                self.assertIsNotNone(row)
+                samples, max_lead, valid, low, stddev, p50, p90 = row
+                self.assertEqual((samples, valid), (3, 2))  # 240-min lead is not valid
+                self.assertAlmostEqual(max_lead, 240.0)
+                self.assertAlmostEqual(low, 10.0)
+                self.assertAlmostEqual(stddev, 50 ** 0.5, places=6)
+                self.assertAlmostEqual(p50, 15.0)
+                self.assertAlmostEqual(p90, 19.0)
+                cur.execute("DELETE FROM hourly_stats WHERE stop_id = '54621'")
+            conn.commit()
+
+    def test_migration_up_down_is_idempotent(self):
+        import psycopg
+
+        def constraint_validated(cur):
+            cur.execute(
+                "SELECT convalidated FROM pg_constraint "
+                "WHERE conname = 'hourly_stats_dispersion_check' "
+                "AND conrelid = 'hourly_stats'::regclass")
+            row = cur.fetchone()
+            return None if row is None else row[0]
+
+        with psycopg.connect(DB_URL) as conn:
+            with conn.cursor() as cur:
+                cur.execute("SELECT COUNT(*) FROM hourly_stats")
+                rows_before = cur.fetchone()[0]
+                for _ in range(2):
+                    cur.execute(migration_sql("up"))
+                cur.execute(
+                    "SELECT column_name FROM information_schema.columns "
+                    "WHERE table_name = 'hourly_stats'")
+                columns = {r[0] for r in cur.fetchall()}
+                self.assertTrue(set(DISPERSION_FIELDS) <= columns)
+                self.assertTrue({"samples", "avg_lead_minutes", "max_lead_minutes"} <= columns)
+                self.assertIs(constraint_validated(cur), True)  # fresh schema: validated
+                for _ in range(2):
+                    cur.execute(migration_sql("down"))
+                cur.execute(
+                    "SELECT column_name FROM information_schema.columns "
+                    "WHERE table_name = 'hourly_stats'")
+                columns = {r[0] for r in cur.fetchall()}
+                self.assertFalse(set(DISPERSION_FIELDS) & columns)
+                self.assertTrue({"samples", "avg_lead_minutes", "max_lead_minutes"} <= columns)
+                self.assertIsNone(constraint_validated(cur))
+                cur.execute(migration_sql("up"))
+                self.assertIs(constraint_validated(cur), False)  # re-added NOT VALID
+                cur.execute("SELECT COUNT(*) FROM hourly_stats")
+                self.assertEqual(cur.fetchone()[0], rows_before)
+            conn.commit()
+
+        with self.assertRaises(psycopg.errors.CheckViolation):
+            with psycopg.connect(DB_URL) as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        "INSERT INTO stops(stop_id, name) VALUES ('54621', 'Blk 223') "
+                        "ON CONFLICT DO NOTHING")
+                    cur.execute(
+                        "INSERT INTO services(service_no) VALUES ('71') ON CONFLICT DO NOTHING")
+                    cur.execute(
+                        "INSERT INTO hourly_stats(stop_id, service_no, hour, samples, "
+                        "avg_lead_minutes, max_lead_minutes, valid_samples, "
+                        "min_lead_minutes, stddev_lead_minutes, p50_lead_minutes, "
+                        "p90_lead_minutes) VALUES ('54621', '71', now() - interval "
+                        "'40 days', 1, 5, 5, 0, 5, NULL, NULL, NULL)")
 
     def test_insert_rollup_and_history(self):
         import psycopg

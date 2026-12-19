@@ -35,5 +35,27 @@ CREATE TABLE IF NOT EXISTS hourly_stats (
     samples INT NOT NULL,
     avg_lead_minutes DOUBLE PRECISION NOT NULL,
     max_lead_minutes DOUBLE PRECISION NOT NULL,
-    PRIMARY KEY (stop_id, service_no, hour)
+    -- Valid-prediction dispersion (lead 0..180); NULL = not recorded, never 0.
+    valid_samples INT,
+    min_lead_minutes DOUBLE PRECISION,
+    stddev_lead_minutes DOUBLE PRECISION,
+    p50_lead_minutes DOUBLE PRECISION,
+    p90_lead_minutes DOUBLE PRECISION,
+    PRIMARY KEY (stop_id, service_no, hour),
+    CONSTRAINT hourly_stats_dispersion_check CHECK (
+        valid_samples IS NULL
+        OR (valid_samples = 0
+            AND min_lead_minutes IS NULL AND stddev_lead_minutes IS NULL
+            AND p50_lead_minutes IS NULL AND p90_lead_minutes IS NULL)
+        OR (valid_samples > 0
+            AND min_lead_minutes IS NOT NULL
+            AND p50_lead_minutes IS NOT NULL
+            AND p90_lead_minutes IS NOT NULL
+            AND min_lead_minutes BETWEEN 0 AND 180
+            AND p50_lead_minutes BETWEEN 0 AND 180
+            AND p90_lead_minutes BETWEEN 0 AND 180
+            AND min_lead_minutes <= p50_lead_minutes
+            AND p50_lead_minutes <= p90_lead_minutes
+            AND (stddev_lead_minutes IS NULL OR stddev_lead_minutes >= 0))
+    )
 );

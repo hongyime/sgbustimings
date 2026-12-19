@@ -1,5 +1,11 @@
 # STATE
 
+## 2026-12-19 - D1 Hourly prediction dispersion foundation shipped; CI pending; manual DB migration pending (feat(data))
+- `hourly_stats` gains five nullable bounded ETA-state fields from valid recorded predictions (lead 0..180 min): `valid_samples`, `min`, sample `stddev`, `p50`, `p90` lead minutes. NULL = not recorded, never 0; no historical backfill (raw arrivals already pruned); existing samples/avg/max unchanged.
+- Named CHECK `hourly_stats_dispersion_check` keeps them consistent; the UP migration is additive/idempotent and adds it NOT VALID (old rows untouched); DOWN is operator-only (Actions cannot run it) and drops the constraint first. `db-migrate` applies UP only, manually. **Production DB migration pending.**
+- No R2, Redis, new DB, API or UI change.
+- Proof: 85 unittest pass incl PG integration; py_compile, YAML parse, diff check clean. CI pending.
+
 ## 2026-12-19 - C2 Recorded prediction availability by hour shipped, CI verified (feat(frequency))
 - DB-only `GET /api/stops/{stop_id}/frequency?service=<service_no>` (required non-blank service, 422 otherwise): a fixed 90-day recorded ETA-state availability profile from `arrivals` + `hourly_stats`, queried separately by stop+service+time. It answers only in which UTC hours this service had recorded ETA prediction states at this stop - not bus frequency, headway, actual bus or arrival counts, reliability, schedule adherence or vehicle location. Same 0..180 lead filter as C1; 24 UTC-hour rows with `samples`, `raw_samples`, `rollup_samples`, `active_utc_days` (raw/hourly dates deduped) and `avg_prediction_states_per_active_day` (2 dp or null); no git/latest/Redis fallback. Without DB: `source=unavailable`, `insufficient_data=true`, 24 zero/null rows.
 - UI: compact "Recorded prediction availability by hour" table in the Recorded ETA state panel after Trend; resets on stop change, fetches only through service selection, stale-token + retry, raw/rollup coverage visible, no chart, existing mobile scroll.

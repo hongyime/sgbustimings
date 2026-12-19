@@ -227,6 +227,48 @@ scroll handles mobile. The block resets on stop change, fetches only after a ser
 selected through the same service selection, and keeps the stale-token and retry patterns.
 A failed request shows an error with retry.
 
+### D1 - Hourly prediction dispersion foundation (data tier only)
+
+`hourly_stats` gains five **nullable** valid-prediction dispersion fields, populated by
+`scripts/rollup.py` in the same insert that already writes `samples`, `avg_lead_minutes`
+and `max_lead_minutes`:
+
+| Field | Definition |
+|---|---|
+| `valid_samples` | Count of valid recorded ETA states in the hour. |
+| `min_lead_minutes` | Minimum valid lead. |
+| `stddev_lead_minutes` | Sample standard deviation (n-1) of valid leads; null below 2 valid states. |
+| `p50_lead_minutes` | Continuous 50th percentile of valid leads. |
+| `p90_lead_minutes` | Continuous 90th percentile of valid leads. |
+
+- **Valid** means `eta - snapshot_ts` in **0..180 minutes inclusive** - exactly the C1/C2
+  lead filter. `samples`, `avg_lead_minutes` and `max_lead_minutes` keep their existing
+  meaning over ALL recorded states, so the invalid tail stays visible in `max` while the
+  dispersion fields stay bounded.
+- Percentiles are PostgreSQL `percentile_cont` (linear interpolation between order
+  statistics); with one valid state `p50 = p90 = min_lead_minutes` and
+  `stddev_lead_minutes` is null.
+- Integrity: the named CHECK constraint `hourly_stats_dispersion_check` accepts
+  `valid_samples` NULL (legacy/unknown), requires all four summaries NULL when it is 0,
+  and when it is >0 requires non-null `min_lead_minutes` / `p50_lead_minutes` /
+  `p90_lead_minutes` inside 0..180 with `min <= p50 <= p90`, plus a NULL or non-negative
+  stddev. The UP migration adds it inside an idempotent `DO` block as **NOT VALID**, so
+  historical rows are never validated or rejected while new writes are checked; DOWN
+  drops the constraint before the columns.
+- NULL means **not recorded** - a row rolled up before this foundation, or an hour with no
+  valid states - never 0 or a fabricated value. Existing rows are not backfilled (their
+  raw arrivals are already pruned), and `ON CONFLICT DO NOTHING` keeps the first rollup of
+  an hour.
+- Migration: `db/migrations/2026-12-19-hourly-dispersion.up.sql` (additive,
+  idempotent `ADD COLUMN IF NOT EXISTS`) and `...down.sql` (operator-only reversal,
+  idempotent `DROP COLUMN IF EXISTS` of only these five; destructive for their values and
+  touches nothing else). The `db-migrate` workflow applies the **UP** file only, manually
+  via `workflow_dispatch`; GitHub Actions has no path to execute DOWN, and no production
+  migration is run as part of this change. An operator applies DOWN by hand with
+  `psql -f` when a rollback is explicitly wanted.
+- Scope: **no API or UI reads these fields yet**; the collector, Redis usage and stores
+  are unchanged. Data foundation only.
+
 ### Lens A - planning-area + population (resolved: name-joined, dual-vintage)
 
 - Geometry: existing MP2025 planning areas (`data/planning_areas.geojson`, URA Master Plan 2025,

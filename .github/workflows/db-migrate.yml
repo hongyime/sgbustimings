@@ -11,6 +11,15 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Apply additive hourly dispersion migration (UP only)
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          if [ -z "$DATABASE_URL" ]; then echo "DATABASE_URL secret not set; nothing to migrate"; exit 1; fi
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 \
+            -f db/migrations/2026-12-19-hourly-dispersion.up.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 \
+            -c "SELECT column_name, data_type FROM information_schema.columns WHERE table_name = 'hourly_stats' ORDER BY ordinal_position;"
       - name: Apply idempotent index migrations (CONCURRENTLY, no table lock)
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}

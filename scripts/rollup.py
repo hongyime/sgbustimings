@@ -2,8 +2,10 @@
 """Retention tiers (keep-everything, bounded storage):
 
 Hot tier: raw arrivals rows younger than --raw-days (default 2) stay verbatim.
-Older rows are aggregated into hourly_stats (avg/max lead minutes per
-stop/service/hour) and then deleted from arrivals. hourly_stats is BOUNDED:
+Older rows are aggregated into hourly_stats (avg/max lead minutes plus the
+valid-prediction dispersion fields: valid_samples, min, sample stddev, p50 and
+p90 for leads inside 0..180 minutes) and then deleted from arrivals. hourly_stats
+is BOUNDED:
 rows older than --hourly-days (default $PG_HOURLY_RETENTION_DAYS or 365) are
 pruned so the Postgres store stays inside free-tier-sized limits; the git
 data branch rollups are the forever archive. Run daily from GitHub Actions
@@ -33,12 +35,28 @@ def main() -> None:
         with conn.cursor() as cur:
             cur.execute(
                 """
-                INSERT INTO hourly_stats(stop_id, service_no, hour, samples, avg_lead_minutes, max_lead_minutes)
+                INSERT INTO hourly_stats(
+                    stop_id, service_no, hour, samples, avg_lead_minutes, max_lead_minutes,
+                    valid_samples, min_lead_minutes, stddev_lead_minutes,
+                    p50_lead_minutes, p90_lead_minutes)
+                WITH recorded AS (
+                    SELECT stop_id, service_no, snapshot_ts,
+                           EXTRACT(EPOCH FROM (eta - snapshot_ts)) / 60.0 AS lead_minutes
+                    FROM arrivals
+                    WHERE snapshot_ts < now() - (%s || ' days')::interval
+                ), bounded AS (
+                    SELECT *, lead_minutes BETWEEN 0 AND 180 AS valid FROM recorded
+                )
                 SELECT stop_id, service_no, date_trunc('hour', snapshot_ts), COUNT(*),
-                       AVG(EXTRACT(EPOCH FROM (eta - snapshot_ts)) / 60.0),
-                       MAX(EXTRACT(EPOCH FROM (eta - snapshot_ts)) / 60.0)
-                FROM arrivals
-                WHERE snapshot_ts < now() - (%s || ' days')::interval
+                       AVG(lead_minutes), MAX(lead_minutes),
+                       COUNT(*) FILTER (WHERE valid),
+                       MIN(lead_minutes) FILTER (WHERE valid),
+                       STDDEV_SAMP(lead_minutes) FILTER (WHERE valid),
+                       percentile_cont(0.5) WITHIN GROUP (ORDER BY lead_minutes)
+                           FILTER (WHERE valid),
+                       percentile_cont(0.9) WITHIN GROUP (ORDER BY lead_minutes)
+                           FILTER (WHERE valid)
+                FROM bounded
                 GROUP BY 1, 2, 3
                 ON CONFLICT (stop_id, service_no, hour) DO NOTHING
                 """,

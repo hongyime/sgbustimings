@@ -1,7 +1,7 @@
 # .github/workflows/labeler.yml
 name: "Pull Request Labeler"
 on:
-  pull_request:
+  pull_request_target: # This trigger is generally safer for labeler actions
     types:
       - opened
       - reopened

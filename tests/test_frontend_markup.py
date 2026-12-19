@@ -1,8 +1,20 @@
-from pathlib import Path
+import re
 import unittest
+from pathlib import Path
 
 
-HTML = (Path(__file__).resolve().parents[1] / "web" / "index.html").read_text(encoding="utf-8")
+WEB_DIR = Path(__file__).resolve().parents[1] / "web"
+HTML = (WEB_DIR / "index.html").read_text(encoding="utf-8")
+APPROVED_DISCLAIMER = "Prediction snapshot - not vehicle location."
+FORBIDDEN_CLAIMS = (
+    r"bus (location|position)",
+    r"live bus map",
+    r"where is the bus",
+    r"vehicle (location|position)",
+    r"bus is here",
+    r"live arrivals",
+    r"real-time bus (location|position)",
+)
 
 
 class FrontendMarkupTests(unittest.TestCase):
@@ -48,6 +60,28 @@ class FrontendMarkupTests(unittest.TestCase):
         self.assertIn('id="showStopsMap"', HTML)
         self.assertNotIn("drawMap(data.stops)", HTML)
         self.assertIn("Methodology &amp; confidence", HTML)
+
+    def test_board_is_recorded_eta_state_view(self):
+        self.assertIn(APPROVED_DISCLAIMER, HTML)
+        self.assertIn('id="boardSnapshot"', HTML)
+        self.assertIn('id="boardSource"', HTML)
+        self.assertLess(HTML.index('id="boardMeta"'), HTML.index('id="arrivals" class="board"'))
+        self.assertIn("const stamp = (iso)", HTML)
+        self.assertIn("setBoardMeta(data.arrivals[0].snapshot_ts, data.source)", HTML)
+        self.assertIn("setBoardMeta(null, data.source)", HTML)
+        self.assertIn("setBoardMeta(null, null, true)", HTML)
+
+    def test_no_position_or_confirmed_arrival_claims(self):
+        copy = HTML.replace(APPROVED_DISCLAIMER, "")
+        for pattern in FORBIDDEN_CLAIMS:
+            self.assertIsNone(re.search(pattern, copy, re.IGNORECASE), pattern)
+        self.assertNotIn("Arrivals board", HTML)
+
+    def test_pwa_remains_absent(self):
+        self.assertNotIn('rel="manifest"', HTML)
+        self.assertNotIn("serviceWorker", HTML)
+        for name in ("manifest.json", "manifest.webmanifest", "sw.js", "service-worker.js"):
+            self.assertFalse((WEB_DIR / name).exists(), name)
 
 
 if __name__ == "__main__":

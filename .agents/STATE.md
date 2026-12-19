@@ -1,5 +1,12 @@
 # STATE
 
+## 2026-12-19 - A1 Recorded ETA state board shipped (feat(eta))
+- `web/index.html`: the selected-stop board is the Recorded ETA state view. `#boardMeta` shows snapshot date+time, source and "Prediction snapshot - not vehicle location."; loading/empty/error states show "No recorded snapshot" (or loading) plus source. Header/nav copy says ETA state; legacy `arrivals` ids kept; no vehicle map, marker or position API.
+- `tests/test_frontend_markup.py`: board contract, forbidden position/confirmed-arrival claims, PWA-absence regression (no manifest link/file, no service worker).
+- Proof: 46 unittest pass, 1 expected PG skip; html-validate clean; node --check on the inline JS OK; isolated local fixture-server browser smoke (no axe, no external injection) - heading/snapshot/source/disclaimer visible, 0 console errors, screenshots at 1280 and 390.
+- Next: A2 population asset (`data/population_ghs2025.json` with `_meta` + sha256, blocker B1) and `/api/access` name-joined dual-vintage lens (55/55, mismatch note).
+- Blockers: B1 population asset download/_meta/sha256; B3 BusRouter topology metadata.
+
 ## 2026-12-19 - A-series spec checkpoint APPROVED (SPEC.md; no code)
 - 1C resolved: population lens is a name-joined, explicitly dual-vintage comparison - GHS2025 population on URA MP2019 areas vs MP2025 geometry, exact uppercase names 55/55 both directions (user-verified; Singapore Open Data Licence user-verified). Raw stops/services primary; per-10k only with both vintage labels, visible mismatch note and raw counts; no spatial allocation, no choropleth, no boundary-identity claim. Bundled JSON = _meta + 55 area totals; invalid shape/count fails closed.
 - 2B: the selected-stop board is the Recorded ETA state view (snapshot date+time, source, "Prediction snapshot - not vehicle location."); no vehicle map/marker/position API.

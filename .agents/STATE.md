@@ -1,18 +1,21 @@
 # STATE
 
+## 2026-12-19 - A2 population comparison shipped, pending CI (feat(access))
+- Bundled `data/population_ghs2025.json` (`_meta` + exactly 55 SingStat GHS 2025 planning-area totals; CSV `Number`/`Total_Total`; subzone rows and grand Total excluded; the 6 `-` rows stay `population: null` + `nil_or_negligible`, never 0; `raw_csv_sha256` 93fdcf8a428d7a0815962a851625473a3f80767c8c55c355c6f9c39fffa94fad with basis, no self-hash) and added registry-only `GET /api/access` (no DB/Redis/archive): exact uppercase 55/55 name join, dual-vintage labels GHS2025/MP2019 vs MP2025 plus mismatch note and join counts; per area stops, population, source MP2019 name, mapping status and `stops_per_10k` only on a full join with positive population; malformed asset -> unavailable, name mismatch -> partial with all ratios null.
+- UI: persistent `#populationNote`, Population/Stops-per-10k table columns with each ratio tagged `GHS2025/MP2019 vs MP2025`, detail fields; no population choropleth (service-diversity colours unchanged); an `/api/access` failure leaves Explorer working. `vercel.json` includes the asset; SPEC source columns corrected to `Number`/`Total_Total` and the non-null rule now requires a positive population.
+- Proof: 55 unittest pass, 1 expected PG skip (9 new); html-validate clean; node --check OK; isolated fixture-server smoke - 55 rows, 49 tagged ratios + 6 n/a, 6 nil/negligible, 0 rendered as zero, 0 console messages, 390 px no page overflow, access-500 page keeps the explorer rows; warm p95 111 ms, peak 2.71 MiB.
+- Next: A3 400 m straight-line stop-access proxy. Blockers: B3 BusRouter topology metadata (B1 resolved).
+
 ## 2026-12-19 - A1 Recorded ETA state board shipped (feat(eta))
 - `web/index.html`: the selected-stop board is the Recorded ETA state view. `#boardMeta` shows snapshot date+time, source and "Prediction snapshot - not vehicle location."; loading/empty/error states show "No recorded snapshot" (or loading) plus source. Header/nav copy says ETA state; legacy `arrivals` ids kept; no vehicle map, marker or position API.
 - `tests/test_frontend_markup.py`: board contract, forbidden position/confirmed-arrival claims, PWA-absence regression (no manifest link/file, no service worker).
 - Proof: 46 unittest pass, 1 expected PG skip; html-validate clean; node --check on the inline JS OK; isolated local fixture-server browser smoke (no axe, no external injection) - heading/snapshot/source/disclaimer visible, 0 console errors, screenshots at 1280 and 390.
-- Next: A2 population asset (`data/population_ghs2025.json` with `_meta` + sha256, blocker B1) and `/api/access` name-joined dual-vintage lens (55/55, mismatch note).
-- Blockers: B1 population asset download/_meta/sha256; B3 BusRouter topology metadata.
 
 ## 2026-12-19 - A-series spec checkpoint APPROVED (SPEC.md; no code)
 - 1C resolved: population lens is a name-joined, explicitly dual-vintage comparison - GHS2025 population on URA MP2019 areas vs MP2025 geometry, exact uppercase names 55/55 both directions (user-verified; Singapore Open Data Licence user-verified). Raw stops/services primary; per-10k only with both vintage labels, visible mismatch note and raw counts; no spatial allocation, no choropleth, no boundary-identity claim. Bundled JSON = _meta + 55 area totals; invalid shape/count fails closed.
 - 2B: the selected-stop board is the Recorded ETA state view (snapshot date+time, source, "Prediction snapshot - not vehicle location."); no vehicle map/marker/position API.
 - 400 m straight-line stop-access proxy is a separately named lens (not walking distance, catchment, frequency or location). PWA stays deferred (absence regression assertion). BusRouter is a gated reference/topology candidate only (no MapLibre/deck/PMTiles/PWA).
 - Next: A1 board contract + honesty/PWA tests, A2 population lens, A3 400 m proxy; A4 superseded, A5 gated. Nothing implemented yet.
-- Blockers: B1 population asset download/_meta/sha256; B3 BusRouter topology metadata.
 
 ## 2026-12-19 - Labeler trigger restored to pull_request (shipped 1b0388e)
 - Template sync 64a12e8 put `.github/workflows/labeler.yml` back on `pull_request_target`, which GitHub blocks on this public repo (startup_failure with zero jobs, recorded earlier). Trigger changed back to `pull_request`; the job `if` (dependabot exclusion), permissions and steps are untouched, and the stale inline comment claiming pull_request_target is safer was dropped with the trigger. Known limit unchanged: fork PRs get a read-only token and are not labelled. YAML parses; no workflow uses pull_request_target anymore.
@@ -39,10 +42,6 @@
 - `/api/stops/{id}/history` now caches its full response in Redis (`history:{stop}:{service}:{days}`, 300s TTL, corrupt/raising cache falls through to DB) because Redis previously cached only arrivals and every chart view re-queried Postgres. Unit test covers cache hit; suite 36 pass, 1 PG skip.
 - Vercel failure emails: the failing deployments were `data`-branch previews (collector pushes every 15 min; orphan branch has no app code -> PYTHON_ENTRYPOINT_NOT_FOUND). Project Ignored Build Step `[ "$VERCEL_GIT_COMMIT_REF" = "data" ]` is now set and the newest data-branch deployment is Canceled/skipped, not Error. Production deployments all Ready; live site byte-identical to main 66cbc81.
 - Cross-browser + a11y pass (Playwright 1.66 on the live site): chromium/firefox/webkit all render (404 map pins, 10 arrivals rows, stats OK), 0 console errors each, axe-core WCAG 2.1 A/AA 0 violations each, keyboard focus order sane (skip link -> nav -> select -> filter -> service). Real screen-reader listening test (Orca/NVDA) not automatable headless; axe + a11y tree is the automated ceiling.
-
-## 2026-12-16 - Civic wayfinding frontend revamp complete
-- Approved Option C implemented only: `web/index.html` is now a system-theme civic board with semantic zones, retained API/deep-link/hooks, explicit request states and reduced-motion-safe feedback. `tests/test_frontend_markup.py` locks the public DOM/API hooks, semantic statuses, system theme and motion media queries. Full unit suite: 35 pass, 1 expected PG skip in an isolated requirements-based venv. No backend or storage contract changes; browser rendering intentionally unverified per approved plan.
-- Post-verify fix (Sisyphus): html-validate (npx) now clean: void-element syntax normalized, wrapped-label `for` removed, `#serviceRow` role=group, canvas role=img, map is a native `<section>` landmark. 35 tests + static shell check + node --check still pass; Playwright visual pass pending on the deployed build. dark-mode header was white text on `--teal-strong` #93e2e8 = 1.47:1 contrast (WCAG fail); header now uses `--teal-muted` in dark (12.06:1). Canvas chart now reads `--line/--teal/--muted` tokens instead of hardcoded light colors. All other token pairs computed >=4.5:1.
 
 ## 2026-12-16 - Cap 365 + range selector, Upstash Redis on Vercel, watchdog monitoring, never-seen triaged
 - History cap 90→365 everywhere coupled: backend `le=365` (app.py), UI range selector 7/30/90/365

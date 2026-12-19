@@ -42,8 +42,17 @@ EXPLORER_DAYS = (7, 30, 90, 365)
 PLANNING_BOUNDARY_VINTAGE = (
     "URA Master Plan 2025 planning areas (Dec 2025 data), data.gov.sg d_2cc750190544007400b2cfd5d7f53209, retrieved 2026-12-19"
 )
+POPULATION_DATASET_ID = "d_c5001956eb3cba0d6805f7c28f53d4db"
+POPULATION_ROWS = 55
+POPULATION_MISMATCH_NOTE = (
+    "Population is GHS 2025 on URA MP2019 planning areas; geometry is URA MP2025. "
+    "Name equality does not imply identical boundaries or spatial allocation. "
+    "Per-10k values are a dual-vintage comparison only."
+)
 _explorer_areas: list[dict] | None = None
 _stop_area: dict[str, str] | None = None
+_registry_area_counts: dict[str, int] | None = None
+_population_cache: tuple[dict[str, dict], dict, str | None] | None = None
 
 
 def planning_areas() -> list[dict]:
@@ -107,20 +116,78 @@ def planning_area_for(lng: float, lat: float) -> str | None:
     return None
 
 
+def _map_stops_to_areas(stops_by_id: dict[str, dict]) -> dict[str, str]:
+    mapping: dict[str, str] = {}
+    for stop_id, row in stops_by_id.items():
+        lat, lng = row.get("lat"), row.get("lng")
+        if lat is None or lng is None:
+            continue
+        code = planning_area_for(float(lng), float(lat))
+        if code:
+            mapping[stop_id] = code
+    return mapping
+
+
 def stop_area_map() -> dict[str, str]:
     global _stop_area
     if _stop_area is None:
         stops_by_id, _ = merged_stops()
-        mapping: dict[str, str] = {}
-        for stop_id, row in stops_by_id.items():
-            lat, lng = row.get("lat"), row.get("lng")
-            if lat is None or lng is None:
-                continue
-            code = planning_area_for(float(lng), float(lat))
-            if code:
-                mapping[stop_id] = code
-        _stop_area = mapping
+        _stop_area = _map_stops_to_areas(stops_by_id)
     return _stop_area
+
+
+def registry_area_counts() -> dict[str, int]:
+    """Stops per MP2025 area code from the registry only - /api/access never queries the DB."""
+    global _registry_area_counts
+    if _registry_area_counts is None:
+        counts: dict[str, int] = {}
+        for code in _map_stops_to_areas(registry_stops()).values():
+            counts[code] = counts.get(code, 0) + 1
+        _registry_area_counts = counts
+    return _registry_area_counts
+
+
+def population_asset() -> tuple[dict[str, dict], dict, str | None]:
+    """(by uppercase name, _meta, error). Fails closed on invalid shape/count/names."""
+    global _population_cache
+    if _population_cache is not None:
+        return _population_cache
+    by_name: dict[str, dict] = {}
+    meta: dict = {}
+    error = None
+    try:
+        raw = json.loads(_data_file("population_ghs2025.json").read_text(encoding="utf-8"))
+        if not isinstance(raw, dict) or not isinstance(raw.get("_meta"), dict) or not isinstance(raw.get("areas"), list):
+            raise ValueError("expected {_meta: object, areas: list}")
+        meta = raw["_meta"]
+        for rec in raw["areas"]:
+            if not isinstance(rec, dict):
+                raise ValueError("record is not an object")
+            name = rec.get("name")
+            pop = rec.get("population")
+            source_value = rec.get("source_value")
+            status = rec.get("status")
+            if not isinstance(name, str) or not name or name != name.strip().upper():
+                raise ValueError(f"invalid name {name!r}")
+            if name in by_name:
+                raise ValueError(f"duplicate name {name}")
+            if pop is None:
+                if status != "nil_or_negligible" or source_value != "-":
+                    raise ValueError(f"null population without the nil/negligible sentinel: {name}")
+            elif not isinstance(pop, int) or isinstance(pop, bool) or pop <= 0:
+                raise ValueError(f"invalid population for {name}: {pop!r}")
+            by_name[name] = {
+                "population": pop,
+                "source_value": source_value,
+                "status": status or ("reported" if pop is not None else "nil_or_negligible"),
+            }
+        if len(by_name) != POPULATION_ROWS:
+            raise ValueError(f"expected {POPULATION_ROWS} planning-area totals, got {len(by_name)}")
+    except Exception as exc:
+        by_name, meta, error = {}, {}, f"invalid population asset: {exc}"
+        logger.warning("population asset load failed err=%s", exc)
+    _population_cache = (by_name, meta, error)
+    return _population_cache
 
 
 def fetch_remote(path: str, ttl: float = 300.0) -> bytes | None:
@@ -552,6 +619,95 @@ def explorer(days: int = 30) -> dict:
             client.setex(cache_key, EXPLORER_CACHE_TTL, json.dumps(result))
         except Exception as exc:
             logger.warning("redis explorer set failed key=%s err=%s", cache_key, type(exc).__name__)
+    return result
+
+
+@app.get("/api/access")
+def access() -> dict:
+    """Registry-only population comparison: no DB, no Redis, no archive query."""
+    areas = planning_areas()
+    population, pop_meta, pop_error = population_asset()
+    geometry: dict[str, dict] = {}
+    duplicate_geometry = 0
+    for area in areas:
+        key = str(area.get("name") or "").strip().upper()
+        if key in geometry:
+            duplicate_geometry += 1
+            continue
+        geometry[key] = area
+    unmatched_population = sorted(set(population) - set(geometry))
+    unmatched_geometry = sorted(set(geometry) - set(population))
+    join_complete = (
+        pop_error is None and not unmatched_population and not unmatched_geometry
+        and not duplicate_geometry
+        and len(population) == POPULATION_ROWS and len(geometry) == POPULATION_ROWS
+    )
+    mapping_status = "unavailable" if pop_error else (
+        "name-joined-dual-vintage" if join_complete else "partial")
+    counts = registry_area_counts()
+    matched_stops = sum(counts.values())
+    registry_total = len(registry_stops())
+    out_areas = []
+    for key, area in geometry.items():
+        entry = population.get(key)
+        pop = entry["population"] if entry else None
+        area_status = (
+            "unavailable" if pop_error
+            else "unmatched" if entry is None
+            else "name-joined-dual-vintage" if join_complete
+            else "partial"
+        )
+        stops_n = counts.get(area["code"], 0)
+        stops_per_10k = None
+        if join_complete and pop is not None and pop > 0:
+            stops_per_10k = round(stops_n * 10000 / pop, 2)
+        out_areas.append({
+            "code": area["code"],
+            "name": area["name"],
+            "region": area["region"],
+            "stops": stops_n,
+            "population": pop,
+            "population_source_value": entry["source_value"] if entry else None,
+            "population_status": entry["status"] if entry else (
+                "unavailable" if pop_error else "unmatched"),
+            "population_area_mp2019": key if entry else None,
+            "population_mapping_status": area_status,
+            "stops_per_10k": stops_per_10k,
+        })
+    out_areas.sort(key=lambda a: a["name"] or "")
+    result = {
+        "source": "registry" if registry_total else "unavailable",
+        "boundary_vintage": PLANNING_BOUNDARY_VINTAGE,
+        "geometry_vintage": "MP2025",
+        "population_vintage": {
+            "name": "SingStat GHS 2025",
+            "area_vintage": "URA MP2019 planning areas",
+            "label": "GHS2025/MP2019",
+            "dataset_id": POPULATION_DATASET_ID,
+            "publisher": pop_meta.get("publisher"),
+            "retrieved": pop_meta.get("retrieved"),
+            "licence": pop_meta.get("licence"),
+            "source_columns": pop_meta.get("source_columns"),
+            "raw_csv_sha256": pop_meta.get("raw_csv_sha256"),
+            "join_method": "exact uppercase planning-area name",
+            "join_result": {
+                "population_rows": len(population),
+                "geometry_areas": len(geometry),
+                "unmatched_population": len(unmatched_population),
+                "unmatched_geometry": len(unmatched_geometry),
+                "duplicate_geometry_names": duplicate_geometry,
+            },
+            "mapping_status": mapping_status,
+            "mismatch_note": POPULATION_MISMATCH_NOTE,
+        },
+        "matched_stops": matched_stops,
+        "unmatched_stops": max(0, registry_total - matched_stops),
+        "unmatched_population_areas": unmatched_population,
+        "unmatched_geometry_areas": unmatched_geometry,
+        "areas": out_areas,
+    }
+    if pop_error:
+        result["population_vintage"]["error"] = pop_error
     return result
 
 

@@ -25,7 +25,7 @@
   .sr-only { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }
   .explorer-layout { display:grid; gap:var(--space-3); margin-top:var(--space-3); } .explorer-map { height:420px; } .area-detail { border:1px solid var(--line); border-radius:var(--radius-sm); padding:var(--space-3); background:var(--surface-raised); } .area-detail h3 { margin:0; font-size:1rem; } .area-detail dl { display:grid; grid-template-columns:auto 1fr; gap:.25rem .8rem; margin:var(--space-2) 0; font-size:.9rem; } .area-detail dt { color:var(--muted); font-weight:700; } .area-detail dd { margin:0; font-variant-numeric:tabular-nums; } .area-detail details { margin-top:var(--space-2); font-size:.84rem; color:var(--muted); }
   .legend { display:flex; flex-wrap:wrap; gap:var(--space-2) var(--space-3); align-items:center; margin-top:var(--space-2); color:var(--muted); font-size:.84rem; } .legend .swatch { display:inline-flex; align-items:center; gap:.35rem; } .legend .swatch i { width:1.1rem; height:.9rem; border-radius:2px; border:1px solid var(--line); display:inline-block; }
-  .area-browse { margin-top:var(--space-3); } .area-browse summary { cursor:pointer; font-weight:700; } .area-browse table { margin-top:var(--space-2); font-size:.88rem; } .area-browse th { position:sticky; top:0; background:var(--surface); } .area-browse button { padding:.05rem .2rem; border:0; min-height:auto; background:none; color:var(--teal-strong); font-weight:700; text-decoration:underline; }
+  .area-browse { margin-top:var(--space-3); } .area-browse summary { cursor:pointer; font-weight:700; } .area-browse table { margin-top:var(--space-2); font-size:.88rem; } .area-browse th { position:sticky; top:0; background:var(--surface); } .area-browse button { padding:.05rem .2rem; border:0; min-height:auto; background:none; color:var(--teal-strong); font-weight:700; text-decoration:underline; } .vintage-tag { color:var(--muted); font-size:.72rem; font-weight:400; } .table-scroll { overflow-x:auto; }
   @media (min-width:60rem) { .explorer-layout { grid-template-columns:minmax(0,1.6fr) minmax(18rem,1fr); align-items:start; } }
   @media (max-width:40rem) { .masthead,main { padding:var(--space-3); } .section-nav { padding-inline:var(--space-3); } .panel-inner { padding:var(--space-3); } .control-row { grid-template-columns:1fr; } th,td { padding:.45rem; } .explorer-map { height:300px; } }
 </style>
@@ -38,7 +38,7 @@
 </header>
 <main id="content">
   <section class="panel" aria-label="Network status"><div class="panel-inner"><div class="stats" id="stats" role="status" aria-live="polite">Loading network status…</div></div></section>
-  <section class="panel" id="explorer" aria-labelledby="explorer-heading"><div class="panel-inner"><div class="section-heading"><span class="section-index">01</span><h2 id="explorer-heading">Service diversity explorer</h2></div><div class="control-row"><label class="control">Lookback<select id="explorerDays" name="days"><option value="7">Last 7 days</option><option value="30" selected>Last 30 days</option><option value="90">Last 90 days</option><option value="365">Last 365 days</option></select></label><button type="button" id="legendToggle" aria-expanded="false" aria-controls="explorerLegend">Legend</button></div><div class="status-line" id="explorerHint" role="status" aria-live="polite">Loading service diversity…</div><div class="explorer-layout"><section id="explorerMap" class="map explorer-map" aria-label="Planning area service diversity map"></section><aside id="areaDetail" class="area-detail" aria-labelledby="areaDetailHeading" hidden><h3 id="areaDetailHeading" tabindex="-1">Planning area</h3><dl id="areaDetailBody"></dl><details><summary>Methodology &amp; confidence</summary><p id="areaMethodology"></p></details></aside></div><div id="explorerLegend" class="legend" role="group" hidden aria-label="Service diversity legend"></div><details class="area-browse"><summary>Browse all planning areas as a list</summary><table><caption class="sr-only">Planning areas with service diversity for the selected lookback</caption><thead><tr><th scope="col">Area</th><th scope="col">Services</th><th scope="col">Stops</th><th scope="col">Confidence</th></tr></thead><tbody id="areaList"></tbody></table></details></div></section>
+  <section class="panel" id="explorer" aria-labelledby="explorer-heading"><div class="panel-inner"><div class="section-heading"><span class="section-index">01</span><h2 id="explorer-heading">Service diversity explorer</h2></div><div class="control-row"><label class="control">Lookback<select id="explorerDays" name="days"><option value="7">Last 7 days</option><option value="30" selected>Last 30 days</option><option value="90">Last 90 days</option><option value="365">Last 365 days</option></select></label><button type="button" id="legendToggle" aria-expanded="false" aria-controls="explorerLegend">Legend</button></div><div class="status-line" id="explorerHint" role="status" aria-live="polite">Loading service diversity…</div><p class="hint" id="populationNote">Population comparison loads with the explorer.</p><div class="explorer-layout"><section id="explorerMap" class="map explorer-map" aria-label="Planning area service diversity map"></section><aside id="areaDetail" class="area-detail" aria-labelledby="areaDetailHeading" hidden><h3 id="areaDetailHeading" tabindex="-1">Planning area</h3><dl id="areaDetailBody"></dl><details><summary>Methodology &amp; confidence</summary><p id="areaMethodology"></p></details></aside></div><div id="explorerLegend" class="legend" role="group" hidden aria-label="Service diversity legend"></div><details class="area-browse"><summary>Browse all planning areas as a list</summary><div class="table-scroll"><table><caption class="sr-only">Planning areas with service diversity for the selected lookback, plus population (GHS2025/MP2019 on URA MP2019 area names) and stops per 10k compared against URA MP2025 geometry</caption><thead><tr><th scope="col">Area</th><th scope="col">Services</th><th scope="col">Stops</th><th scope="col">Population (GHS2025/MP2019)</th><th scope="col">Stops per 10k</th><th scope="col">Confidence</th></tr></thead><tbody id="areaList"></tbody></table></div></details></div></section>
   <section class="panel" id="finder" aria-labelledby="finder-heading"><div class="panel-inner"><div class="section-heading"><span class="section-index">02</span><h2 id="finder-heading">Find a bus stop</h2></div><div class="control-row"><label class="control">Bus stop<select id="stopSelect" name="stop" disabled><option value="">Loading stops…</option></select></label><label class="control">Filter stops<input id="stopFilter" name="stop-filter" type="search" autocomplete="off" placeholder="Stop code or name" ></label></div><div class="status-line" id="sourceHint" role="status" aria-live="polite">Loading stop directory…</div></div></section>
   <section class="panel" id="arrivals-panel" aria-labelledby="arrivals-heading"><div class="panel-inner"><div class="section-heading"><span class="section-index">03</span><h2 id="arrivals-heading">Recorded ETA state</h2></div><p class="hint" id="boardMeta"><strong>Recorded ETA state</strong> · <span id="boardSnapshot">No snapshot selected</span> · <span id="boardSource">Source: unavailable</span> · <strong>Prediction snapshot - not vehicle location.</strong></p><div id="arrivals" class="board" role="status" aria-live="polite">Choose a stop to see its recorded ETA state.</div><div class="service-row" id="serviceRow" role="group" aria-label="Choose a service for history"></div></div></section>
   <section class="panel" id="network" aria-labelledby="network-heading"><div class="panel-inner"><div class="section-heading"><span class="section-index">04</span><h2 id="network-heading">Network map</h2></div><section id="map" class="map" aria-label="Bus stop network map"></section><div class="hint" id="mapHint" role="status" aria-live="polite">Stops are drawn on demand.</div><button type="button" id="showStopsMap" class="retry">Show all stops on map</button></div></section>
@@ -112,6 +112,7 @@
   const cssToken = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
   const pretty = (s) => String(s ?? "").toLowerCase().replace(/(^|\s)\w/g, (c) => c.toUpperCase());
   let boundaryAreas = [], areaStats = {}, areaLayers = {}, selectedArea = "", diversityMax = 1, explorerData = null, explorerMap = null, explorerLayer = null;
+  let accessData = null, accessByCode = {}, accessError = null;
   function setExplorerParams(days, area) {
     const url = new URL(location.href);
     url.searchParams.set("days", days);
@@ -141,7 +142,40 @@
   }
   function renderAreaList() {
     $("#areaList").innerHTML = Object.values(areaStats).sort((a, b) => (a.name || "").localeCompare(b.name || "")).map((a) =>
-      `<tr><td><button type="button" data-area="${esc(a.code)}" aria-current="${a.code === selectedArea}">${esc(pretty(a.name))}</button></td><td>${a.distinct_services}</td><td>${a.observed_stops}</td><td>${esc(a.confidence)}</td></tr>`).join("");
+      `<tr><td><button type="button" data-area="${esc(a.code)}" aria-current="${a.code === selectedArea}">${esc(pretty(a.name))}</button></td><td>${a.distinct_services}</td><td>${a.observed_stops}</td><td>${populationText(a.code)}</td><td>${per10kText(a.code)}</td><td>${esc(a.confidence)}</td></tr>`).join("");
+  }
+  function populationText(code) {
+    if (accessError) return "unavailable";
+    const a = accessByCode[code];
+    if (!a) return accessData ? "unmatched" : "loading…";
+    if (a.population_status === "nil_or_negligible") return "nil/negligible";
+    if (a.population == null) return "unavailable";
+    return a.population.toLocaleString("en-SG");
+  }
+  function per10kText(code) {
+    const a = accessByCode[code];
+    if (!a || a.stops_per_10k == null) return "n/a";
+    return `${a.stops_per_10k} <span class="vintage-tag">GHS2025/MP2019 vs MP2025</span>`;
+  }
+  function renderPopulationNote() {
+    const note = $("#populationNote");
+    if (accessError) { note.textContent = `Population comparison unavailable (${accessError}). The service diversity explorer is unaffected.`; return; }
+    if (!accessData) { note.textContent = "Loading population comparison…"; return; }
+    const pv = accessData.population_vintage, jr = pv.join_result;
+    const cols = pv.source_columns ? `${pv.source_columns.area} / ${pv.source_columns.population}` : "unavailable";
+    note.textContent = `${pv.label} - ${pv.mismatch_note} Source: ${pv.name} (data.gov.sg ${pv.dataset_id}), CSV columns ${cols}; "-" stays nil/negligible (null, never zero). Join: ${jr.population_rows} population rows (URA MP2019 area names) vs ${jr.geometry_areas} URA MP2025 areas, ${jr.unmatched_population} unmatched population, ${jr.unmatched_geometry} unmatched geometry. Status: ${pv.mapping_status}.`;
+  }
+  async function loadAccess() {
+    try {
+      accessData = await fetchJson("/api/access");
+      accessByCode = Object.fromEntries((accessData.areas || []).map((a) => [a.code, a]));
+      accessError = null;
+    } catch (e) {
+      accessData = null; accessByCode = {}; accessError = e.message;
+    }
+    renderPopulationNote();
+    if (explorerData) renderAreaList();
+    if (selectedArea && areaStats[selectedArea]) renderAreaDetail(selectedArea);
   }
   function renderLegend() {
     const swatches = !explorerData || explorerData.insufficient_data ? "" : Array.from({ length: DIV_STEPS }, (_, i) => {
@@ -156,7 +190,10 @@
     $("#areaDetail").hidden = false;
     $("#areaDetailHeading").textContent = `${pretty(s.name)} planning area`;
     const coverage = s.first_observation && s.last_observation ? `${s.first_observation.slice(0, 10)} to ${s.last_observation.slice(0, 10)}` : "no archive rows in window";
-    $("#areaDetailBody").innerHTML = `<dt>Distinct services</dt><dd>${s.distinct_services}</dd><dt>Observed stops</dt><dd>${s.observed_stops}</dd><dt>Coverage</dt><dd>${esc(coverage)}</dd><dt>Confidence</dt><dd>${esc(s.confidence)}</dd><dt>Source</dt><dd>${esc(explorerData.source)}</dd>`;
+    const a = accessByCode[code];
+    const population = !a ? (accessData ? "unmatched" : "loading…") : a.population == null ? (a.population_status === "nil_or_negligible" ? `nil/negligible (source value: ${esc(a.population_source_value)})` : "unavailable") : a.population.toLocaleString("en-SG");
+    const per10k = a && a.stops_per_10k != null ? `${a.stops_per_10k} <span class="vintage-tag">GHS2025/MP2019 vs MP2025</span>` : "not computed";
+    $("#areaDetailBody").innerHTML = `<dt>Distinct services</dt><dd>${s.distinct_services}</dd><dt>Observed stops</dt><dd>${s.observed_stops}</dd><dt>Coverage</dt><dd>${esc(coverage)}</dd><dt>Confidence</dt><dd>${esc(s.confidence)}</dd><dt>Source</dt><dd>${esc(explorerData.source)}</dd><dt>Population (GHS2025/MP2019)</dt><dd>${population}</dd><dt>Source population area (MP2019)</dt><dd>${esc(a?.population_area_mp2019 ?? "unmatched")}</dd><dt>Population mapping</dt><dd>${esc(a?.population_mapping_status ?? (accessError ? "unavailable" : "loading"))}</dd><dt>Stops per 10k</dt><dd>${per10k}</dd>`;
     $("#areaMethodology").textContent = `${explorerData.methodology} Confidence: ${explorerData.confidence_label}. Boundary: ${explorerData.boundary_vintage}.`;
   }
   function selectArea(code, { focus = false } = {}) {
@@ -218,7 +255,7 @@
     if (button) selectArea(button.dataset.area, { focus: true });
   });
   $("#showStopsMap").onclick = () => { if (allStops.length) drawMap(allStops); else setHint("#mapHint", "Stop directory is not loaded yet.", true); };
-  loadStats(); loadStops(); initExplorer();
+  loadStats(); loadStops(); initExplorer(); loadAccess();
   $("#stopSelect").onchange = (e) => { setStopParam(e.target.value); loadArrivals(e.target.value); };
   $("#rangeSelect").onchange = (e) => { currentDays = Number(e.target.value) || 7; if (currentStopId && currentService) loadChart(currentStopId, currentService, currentDays); };
   $("#stopFilter").addEventListener("input", (e) => { const q = e.target.value.toLowerCase(); const filtered = q ? allStops.filter((s) => String(s.stopId).toLowerCase().includes(q) || (s.name ?? "").toLowerCase().includes(q)) : allStops; renderStopOptions(filtered); if (!filtered.length) { setHint("#sourceHint", "No stops match that filter."); return; } $("#stopSelect").value = filtered[0].stopId; setStopParam(filtered[0].stopId); loadArrivals(filtered[0].stopId); });

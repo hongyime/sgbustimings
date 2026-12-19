@@ -1,0 +1,360 @@
+{
+  "_meta": {
+    "title": "SingStat GHS 2025 resident population totals by planning area",
+    "publisher": "Singapore Department of Statistics (SingStat)",
+    "dataset_id": "d_c5001956eb3cba0d6805f7c28f53d4db",
+    "dataset_name": "Resident Population by Planning Area/Subzone of Residence, Age Group and Sex (General Household Survey 2025)",
+    "download_api": "https://api-open.data.gov.sg/v1/public/api/datasets/d_c5001956eb3cba0d6805f7c28f53d4db/poll-download",
+    "retrieved": "2026-12-19",
+    "licence": {
+      "name": "Singapore Open Data Licence",
+      "version": "1.0",
+      "url": "https://data.gov.sg/open-data-licence"
+    },
+    "vintages": {
+      "population": "SingStat GHS 2025 (General Household Survey 2025)",
+      "population_area": "URA Master Plan 2019 planning areas",
+      "geometry": "URA Master Plan 2025 planning areas (data/planning_areas.geojson)"
+    },
+    "source_columns": {
+      "area": "Number",
+      "population": "Total_Total"
+    },
+    "records": 55,
+    "normalization": "Kept only the 55 '<planning area> - Total' rows (subzone rows and the grand 'Total' row excluded), stripped the ' - Total' suffix and uppercased the name. '-' is the official nil/negligible sentinel and is preserved as population null with status nil_or_negligible, never coerced to zero. Published rows are rounded to tens, so the 55 rows do not sum exactly to the grand Total row.",
+    "raw_csv_sha256": "93fdcf8a428d7a0815962a851625473a3f80767c8c55c355c6f9c39fffa94fad",
+    "raw_csv_sha256_basis": "raw_csv_sha256 = sha256 of the raw CSV bytes as downloaded (unmodified) from the dataset's public poll-download URL on 2026-12-19; it covers the official source file only, not this JSON (_meta or records), so it is not a self-hash."
+  },
+  "areas": [
+    {
+      "name": "ANG MO KIO",
+      "population": 158720,
+      "source_value": "158720",
+      "status": "reported"
+    },
+    {
+      "name": "BEDOK",
+      "population": 274360,
+      "source_value": "274360",
+      "status": "reported"
+    },
+    {
+      "name": "BISHAN",
+      "population": 87530,
+      "source_value": "87530",
+      "status": "reported"
+    },
+    {
+      "name": "BOON LAY",
+      "population": 30,
+      "source_value": "30",
+      "status": "reported"
+    },
+    {
+      "name": "BUKIT BATOK",
+      "population": 165830,
+      "source_value": "165830",
+      "status": "reported"
+    },
+    {
+      "name": "BUKIT MERAH",
+      "population": 146200,
+      "source_value": "146200",
+      "status": "reported"
+    },
+    {
+      "name": "BUKIT PANJANG",
+      "population": 136360,
+      "source_value": "136360",
+      "status": "reported"
+    },
+    {
+      "name": "BUKIT TIMAH",
+      "population": 85900,
+      "source_value": "85900",
+      "status": "reported"
+    },
+    {
+      "name": "CENTRAL WATER CATCHMENT",
+      "population": null,
+      "source_value": "-",
+      "status": "nil_or_negligible"
+    },
+    {
+      "name": "CHANGI",
+      "population": 1960,
+      "source_value": "1960",
+      "status": "reported"
+    },
+    {
+      "name": "CHANGI BAY",
+      "population": null,
+      "source_value": "-",
+      "status": "nil_or_negligible"
+    },
+    {
+      "name": "CHOA CHU KANG",
+      "population": 187550,
+      "source_value": "187550",
+      "status": "reported"
+    },
+    {
+      "name": "CLEMENTI",
+      "population": 104240,
+      "source_value": "104240",
+      "status": "reported"
+    },
+    {
+      "name": "DOWNTOWN CORE",
+      "population": 5230,
+      "source_value": "5230",
+      "status": "reported"
+    },
+    {
+      "name": "GEYLANG",
+      "population": 117640,
+      "source_value": "117640",
+      "status": "reported"
+    },
+    {
+      "name": "HOUGANG",
+      "population": 227220,
+      "source_value": "227220",
+      "status": "reported"
+    },
+    {
+      "name": "JURONG EAST",
+      "population": 72950,
+      "source_value": "72950",
+      "status": "reported"
+    },
+    {
+      "name": "JURONG WEST",
+      "population": 253840,
+      "source_value": "253840",
+      "status": "reported"
+    },
+    {
+      "name": "KALLANG",
+      "population": 101720,
+      "source_value": "101720",
+      "status": "reported"
+    },
+    {
+      "name": "LIM CHU KANG",
+      "population": 30,
+      "source_value": "30",
+      "status": "reported"
+    },
+    {
+      "name": "MANDAI",
+      "population": 2120,
+      "source_value": "2120",
+      "status": "reported"
+    },
+    {
+      "name": "MARINA EAST",
+      "population": null,
+      "source_value": "-",
+      "status": "nil_or_negligible"
+    },
+    {
+      "name": "MARINA SOUTH",
+      "population": null,
+      "source_value": "-",
+      "status": "nil_or_negligible"
+    },
+    {
+      "name": "MARINE PARADE",
+      "population": 47480,
+      "source_value": "47480",
+      "status": "reported"
+    },
+    {
+      "name": "MUSEUM",
+      "population": 820,
+      "source_value": "820",
+      "status": "reported"
+    },
+    {
+      "name": "NEWTON",
+      "population": 10110,
+      "source_value": "10110",
+      "status": "reported"
+    },
+    {
+      "name": "NORTH-EASTERN ISLANDS",
+      "population": 40,
+      "source_value": "40",
+      "status": "reported"
+    },
+    {
+      "name": "NOVENA",
+      "population": 53160,
+      "source_value": "53160",
+      "status": "reported"
+    },
+    {
+      "name": "ORCHARD",
+      "population": 1450,
+      "source_value": "1450",
+      "status": "reported"
+    },
+    {
+      "name": "OUTRAM",
+      "population": 16940,
+      "source_value": "16940",
+      "status": "reported"
+    },
+    {
+      "name": "PASIR RIS",
+      "population": 144260,
+      "source_value": "144260",
+      "status": "reported"
+    },
+    {
+      "name": "PAYA LEBAR",
+      "population": 20,
+      "source_value": "20",
+      "status": "reported"
+    },
+    {
+      "name": "PIONEER",
+      "population": 50,
+      "source_value": "50",
+      "status": "reported"
+    },
+    {
+      "name": "PUNGGOL",
+      "population": 204150,
+      "source_value": "204150",
+      "status": "reported"
+    },
+    {
+      "name": "QUEENSTOWN",
+      "population": 101480,
+      "source_value": "101480",
+      "status": "reported"
+    },
+    {
+      "name": "RIVER VALLEY",
+      "population": 12700,
+      "source_value": "12700",
+      "status": "reported"
+    },
+    {
+      "name": "ROCHOR",
+      "population": 12790,
+      "source_value": "12790",
+      "status": "reported"
+    },
+    {
+      "name": "SELETAR",
+      "population": 290,
+      "source_value": "290",
+      "status": "reported"
+    },
+    {
+      "name": "SEMBAWANG",
+      "population": 113350,
+      "source_value": "113350",
+      "status": "reported"
+    },
+    {
+      "name": "SENGKANG",
+      "population": 267600,
+      "source_value": "267600",
+      "status": "reported"
+    },
+    {
+      "name": "SERANGOON",
+      "population": 116630,
+      "source_value": "116630",
+      "status": "reported"
+    },
+    {
+      "name": "SIMPANG",
+      "population": null,
+      "source_value": "-",
+      "status": "nil_or_negligible"
+    },
+    {
+      "name": "SINGAPORE RIVER",
+      "population": 4630,
+      "source_value": "4630",
+      "status": "reported"
+    },
+    {
+      "name": "SOUTHERN ISLANDS",
+      "population": 2680,
+      "source_value": "2680",
+      "status": "reported"
+    },
+    {
+      "name": "STRAITS VIEW",
+      "population": null,
+      "source_value": "-",
+      "status": "nil_or_negligible"
+    },
+    {
+      "name": "SUNGEI KADUT",
+      "population": 730,
+      "source_value": "730",
+      "status": "reported"
+    },
+    {
+      "name": "TAMPINES",
+      "population": 290090,
+      "source_value": "290090",
+      "status": "reported"
+    },
+    {
+      "name": "TANGLIN",
+      "population": 24630,
+      "source_value": "24630",
+      "status": "reported"
+    },
+    {
+      "name": "TENGAH",
+      "population": 22960,
+      "source_value": "22960",
+      "status": "reported"
+    },
+    {
+      "name": "TOA PAYOH",
+      "population": 142220,
+      "source_value": "142220",
+      "status": "reported"
+    },
+    {
+      "name": "TUAS",
+      "population": 80,
+      "source_value": "80",
+      "status": "reported"
+    },
+    {
+      "name": "WESTERN ISLANDS",
+      "population": 10,
+      "source_value": "10",
+      "status": "reported"
+    },
+    {
+      "name": "WESTERN WATER CATCHMENT",
+      "population": 580,
+      "source_value": "580",
+      "status": "reported"
+    },
+    {
+      "name": "WOODLANDS",
+      "population": 254440,
+      "source_value": "254440",
+      "status": "reported"
+    },
+    {
+      "name": "YISHUN",
+      "population": 228730,
+      "source_value": "228730",
+      "status": "reported"
+    }
+  ]
+}

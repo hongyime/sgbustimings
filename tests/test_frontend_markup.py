@@ -83,6 +83,31 @@ class FrontendMarkupTests(unittest.TestCase):
         for name in ("manifest.json", "manifest.webmanifest", "sw.js", "service-worker.js"):
             self.assertFalse((WEB_DIR / name).exists(), name)
 
+    def test_population_comparison_is_dual_vintage_and_labelled(self):
+        self.assertIn('id="populationNote"', HTML)
+        self.assertIn("/api/access", HTML)
+        self.assertIn("Population (GHS2025/MP2019)", HTML)
+        self.assertIn("Stops per 10k", HTML)
+        self.assertIn("GHS2025/MP2019", HTML)
+        self.assertIn("MP2019", HTML)
+        self.assertIn("MP2025", HTML)
+        self.assertIn('class="vintage-tag">GHS2025/MP2019 vs MP2025', HTML)
+        self.assertIn("pv.source_columns", HTML)
+        self.assertIn('"-" stays nil/negligible (null, never zero)', HTML)
+        self.assertIn("loadAccess();", HTML)
+
+    def test_access_failure_is_isolated_from_explorer(self):
+        access_fn = HTML[HTML.index("async function loadAccess"):HTML.index("function renderLegend")]
+        self.assertIn("accessError = e.message", access_fn)
+        self.assertIn("The service diversity explorer is unaffected.", HTML)
+        self.assertNotIn("initExplorer", access_fn)
+        self.assertLess(HTML.index("initExplorer();"), HTML.index("loadAccess();"))
+
+    def test_no_population_choropleth_keeps_service_diversity_colors(self):
+        style_block = HTML[HTML.index("function areaStyle"):HTML.index("function applyExplorerStats")]
+        self.assertIn("diversityColor", style_block)
+        self.assertNotIn("population", style_block)
+
 
 if __name__ == "__main__":
     unittest.main()

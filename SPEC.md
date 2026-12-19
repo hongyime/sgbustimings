@@ -114,7 +114,7 @@ is no vehicle map, vehicle marker or position API; the stop map shows stops only
 - Stops: `data/stops.json` assigned by point-in-polygon (existing `planning_area_for`,
   unsimplified polygons).
 - Population: SingStat GHS 2025 planning-area totals, dataset
-  `d_c5001956eb3cba0d6805f7c28f53d4db` (`Name` / `Total`), joined by **exact uppercase area
+  `d_c5001956eb3cba0d6805f7c28f53d4db` (`Number` / `Total_Total`), joined by **exact uppercase area
   name**. User-verified 2026-12-19: 55 population rows, all 55 names match the MP2025 GeoJSON
   names, 0 unmatched in each direction.
 - **Dual-vintage rule (resolved 1C)**: population is `GHS2025/MP2019`; geometry is `MP2025`.
@@ -149,7 +149,7 @@ is no vehicle map, vehicle marker or position API; the stop map shows stops only
 |---|---|---|---|
 | `data/planning_areas.geojson` | URA via data.gov.sg `d_2cc750190544007400b2cfd5d7f53209` | MP2025 | Provenance + sha256 recorded; served by `/api/explorer/boundary`. |
 | `data/stops.json` | BusRouter SG public mirror of LTA DataMall | Registry frozen 2026-12-13 | Re-bootstrap is a versioned event, not a routine fetch. |
-| `data/population_ghs2025.json` | SingStat GHS 2025, dataset `d_c5001956eb3cba0d6805f7c28f53d4db` (`Name` / `Total`) | Population areas = URA MP2019 | **Not in repo yet** (blocker B1). 55 rows; the 55/55 name match and the Singapore Open Data Licence (free reuse) are user-verified 2026-12-19. Pending: pinned asset download, `_meta` (publisher, dataset id, population/area vintage, retrieved date, licence URL/name, sha256). Bundled shape = `_meta` + the 55 area totals only; invalid shape/count fails closed. |
+| `data/population_ghs2025.json` | SingStat GHS 2025, dataset `d_c5001956eb3cba0d6805f7c28f53d4db` (`Number` / `Total_Total`) | Population areas = URA MP2019 | **Not in repo yet** (blocker B1). 55 rows; the 55/55 name match and the Singapore Open Data Licence (free reuse) are user-verified 2026-12-19. Pending: pinned asset download, `_meta` (publisher, dataset id, population/area vintage, retrieved date, licence URL/name, sha256). Bundled shape = `_meta` + the 55 area totals only; invalid shape/count fails closed. |
 | Area join | Exact uppercase planning-area name | GHS2025/MP2019 vs MP2025 | **Resolved**: name-joined dual-vintage comparison only; no mapping file, no allocation weights, no boundary-identity claim. |
 
 Mismatch rules: population is joined only by exact uppercase name, never by code or fuzzy
@@ -216,7 +216,9 @@ Status: reference only. No topology task is unblocked by this spec.
 
 Shares are fractions 0..1 (3 decimals); distances are metres (1 decimal); `population` is an
 integer or null. `stops_per_10k` is non-null only when `mapping_status` is
-`name-joined-dual-vintage`, the mismatch note is present and raw counts are present. No field
+`name-joined-dual-vintage`, the mismatch note is present, raw counts are present and the
+population is a positive number (a `-` source value is preserved as null with
+`population_status = "nil_or_negligible"`, never coerced to zero). No field
 carries an allocation weight. `/api/explorer` and `/api/explorer/boundary` keep their current
 contracts. `/api/access` adds no archive query; the UI joins it to explorer data by MP2025 area
 code.
@@ -288,7 +290,7 @@ code.
 ## A-series acceptance criteria
 
 1. Glossary: UI copy and new API fields use recorded/predicted ETA wording; the legacy `arrivals` identifiers never imply a confirmed arrival; the forbidden-term test passes.
-2. `/api/access` returns every MP2025 planning area with `population_mapping_status`; `stops_per_10k` is non-null only when both vintage labels, the mismatch note, raw population and coverage counts are present.
+2. `/api/access` returns every MP2025 planning area with `population_mapping_status`; `stops_per_10k` is non-null only when both vintage labels, the mismatch note, raw population and coverage counts are present and the population is a positive number.
 3. Wherever population appears, "MP2019" is named; wherever area geometry is named, "MP2025" is named.
 4. Population join: exactly 55 population rows against 55 MP2025 areas, exact uppercase name match 55/55 in both directions (0 unmatched each), no allocation-weight field, and no population value used to color MP2025 polygons; a mismatch is reported, never dropped.
 5. Proxy unit test: stops at 399 m are neighbours, at 401 m are not, identical coordinates give 0 m; output is deterministic.

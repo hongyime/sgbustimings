@@ -6,6 +6,9 @@ from pathlib import Path
 WEB_DIR = Path(__file__).resolve().parents[1] / "web"
 HTML = (WEB_DIR / "index.html").read_text(encoding="utf-8")
 APPROVED_DISCLAIMER = "Prediction snapshot - not vehicle location."
+PROXY_LABEL = "400 m straight-line stop-access proxy"
+PROXY_DISCLAIMER = ("not walking distance, network distance, catchment population, "
+                    "service frequency or vehicle location")
 FORBIDDEN_CLAIMS = (
     r"bus (location|position)",
     r"live bus map",
@@ -72,7 +75,7 @@ class FrontendMarkupTests(unittest.TestCase):
         self.assertIn("setBoardMeta(null, null, true)", HTML)
 
     def test_no_position_or_confirmed_arrival_claims(self):
-        copy = HTML.replace(APPROVED_DISCLAIMER, "")
+        copy = HTML.replace(APPROVED_DISCLAIMER, "").replace(PROXY_DISCLAIMER, "")
         for pattern in FORBIDDEN_CLAIMS:
             self.assertIsNone(re.search(pattern, copy, re.IGNORECASE), pattern)
         self.assertNotIn("Arrivals board", HTML)
@@ -107,6 +110,44 @@ class FrontendMarkupTests(unittest.TestCase):
         style_block = HTML[HTML.index("function areaStyle"):HTML.index("function applyExplorerStats")]
         self.assertIn("diversityColor", style_block)
         self.assertNotIn("population", style_block)
+
+    def test_proxy_methodology_note_is_persistent_and_named(self):
+        note_start = HTML.index('id="proxyNote"')
+        note = HTML[note_start:HTML.index("</p>", note_start)]
+        self.assertIn(PROXY_LABEL, note)
+        self.assertIn("not walking distance", note)
+        self.assertNotIn("<details", note)
+        self.assertIn("renderProxyNote();", HTML)
+        proxy_fn = HTML[HTML.index("function renderProxyNote"):HTML.index("function renderPopulationNote")]
+        self.assertIn("accessError", proxy_fn)
+
+    def test_proxy_table_and_detail_show_raw_values(self):
+        for field in ("stops_with_neighbour_400m", "share_with_neighbour_400m",
+                      "median_nearest_stop_m"):
+            self.assertIn(field, HTML)
+        self.assertIn("Stops with neighbour ≤400 m (share)", HTML)
+        self.assertIn("Median nearest stop (m)", HTML)
+
+    def test_no_proxy_or_population_choropleth(self):
+        style_block = HTML[HTML.index("function areaStyle"):HTML.index("function applyExplorerStats")]
+        for token in ("proxy", "median_nearest", "share_with", "stops_with_neighbour", "population"):
+            self.assertNotIn(token, style_block)
+
+    def test_single_decorative_400m_circle_for_the_selected_stop(self):
+        self.assertEqual(HTML.count("L.circle("), 1)
+        self.assertIn("L.circleMarker(", HTML)
+        self.assertIn("radius: 400", HTML)
+        self.assertIn("interactive: false", HTML)
+        self.assertIn('setAttribute("aria-hidden", "true")', HTML)
+        self.assertIn("window._accessCircle.remove()", HTML)
+        self.assertEqual(HTML.count("window._accessCircle = circle"), 1)
+        self.assertIn("updateAccessCircle();", HTML)
+        self.assertIn("clearAccessCircle();", HTML)
+
+    def test_no_new_map_stack_or_pwa(self):
+        lowered = HTML.lower()
+        for token in ("maplibre", "deck.gl", "pmtiles", 'rel="manifest"', "serviceworker"):
+            self.assertNotIn(token, lowered)
 
 
 if __name__ == "__main__":

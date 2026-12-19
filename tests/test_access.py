@@ -1,6 +1,8 @@
 import copy
 import json
+import math
 import os
+import random
 import sys
 import tempfile
 import unittest
@@ -133,6 +135,8 @@ class AccessEndpointTests(unittest.TestCase):
         backend_app.redis_client = boom
         backend_app.merged_stops = boom
         backend_app._registry_area_counts = None
+        backend_app._registry_stop_area = None
+        backend_app._stop_access_cache = None
         out = backend_app.access()
         self.assertEqual(out["source"], "registry")
         self.assertGreater(out["matched_stops"], 0)
@@ -157,6 +161,111 @@ class AccessEndpointTests(unittest.TestCase):
         geometry = json.loads((ROOT / "data" / "planning_areas.geojson").read_text(encoding="utf-8"))
         names = {f["properties"]["PLN_AREA_N"].strip().upper() for f in geometry["features"]}
         self.assertEqual({r["name"] for r in records}, names)
+
+
+class StopAccessProxyTests(unittest.TestCase):
+    M_PER_DEG_LAT = math.pi * 6371008.8 / 180
+
+    def _stops(self, *coords):
+        return {f"S{i:02d}": {"lat": lat, "lng": lng} for i, (lat, lng) in enumerate(coords)}
+
+    def _north(self, metres, lat=1.3):
+        return lat + metres / self.M_PER_DEG_LAT
+
+    def test_399m_is_a_neighbour(self):
+        lat2 = self._north(399)
+        self.assertAlmostEqual(
+            backend_app.haversine_m(1.3, 103.8, lat2, 103.8), 399.0, delta=0.01)
+        out = backend_app.stop_access_metrics(self._stops((1.3, 103.8), (lat2, 103.8)))
+        self.assertEqual(out["S00"]["neighbours_400m"], 1)
+        self.assertEqual(out["S01"]["neighbours_400m"], 1)
+        self.assertAlmostEqual(out["S00"]["nearest_m"], 399.0, delta=0.01)
+
+    def test_401m_is_not_a_neighbour(self):
+        lat2 = self._north(401)
+        out = backend_app.stop_access_metrics(self._stops((1.3, 103.8), (lat2, 103.8)))
+        self.assertEqual(out["S00"]["neighbours_400m"], 0)
+        self.assertEqual(out["S01"]["neighbours_400m"], 0)
+        self.assertAlmostEqual(out["S00"]["nearest_m"], 401.0, delta=0.01)
+
+    def test_identical_coordinates_are_zero_metres_apart(self):
+        out = backend_app.stop_access_metrics(self._stops((1.3, 103.8), (1.3, 103.8)))
+        self.assertEqual(out["S00"]["nearest_m"], 0.0)
+        self.assertEqual(out["S00"]["neighbours_400m"], 1)
+
+    def test_nearest_beyond_400m_is_returned_not_null(self):
+        lat2 = self._north(1000)
+        out = backend_app.stop_access_metrics(self._stops((1.3, 103.8), (lat2, 103.8)))
+        self.assertEqual(out["S00"]["neighbours_400m"], 0)
+        self.assertAlmostEqual(out["S00"]["nearest_m"], 1000.0, delta=0.05)
+        self.assertAlmostEqual(out["S01"]["nearest_m"], 1000.0, delta=0.05)
+
+    def test_singleton_has_no_nearest_and_empty_returns_empty(self):
+        out = backend_app.stop_access_metrics(self._stops((1.3, 103.8)))
+        self.assertIsNone(out["S00"]["nearest_m"])
+        self.assertEqual(out["S00"]["neighbours_400m"], 0)
+        self.assertEqual(backend_app.stop_access_metrics({}), {})
+
+    def test_grid_matches_brute_force_and_is_order_independent(self):
+        rng = random.Random(7)
+        stops = {f"R{i:03d}": {"lat": 1.15 + rng.random() * 0.45,
+                              "lng": 103.6 + rng.random() * 0.45} for i in range(80)}
+        points = [(sid, r["lat"], r["lng"]) for sid, r in stops.items()]
+        first = backend_app.stop_access_metrics(stops)
+        second = backend_app.stop_access_metrics(dict(reversed(list(stops.items()))))
+        self.assertEqual(first, second)
+        for sid, lat, lng in points:
+            distances = [backend_app.haversine_m(lat, lng, o_lat, o_lng)
+                         for oid, o_lat, o_lng in points if oid != sid]
+            self.assertAlmostEqual(first[sid]["nearest_m"], min(distances), places=6)
+            self.assertEqual(first[sid]["neighbours_400m"],
+                             sum(1 for d in distances if d <= 400.0))
+
+    def test_registry_metrics_cover_every_stop(self):
+        metrics = backend_app.stop_access_metrics(backend_app.registry_stops())
+        self.assertEqual(len(metrics), len(backend_app.registry_stops()))
+        self.assertTrue(all(m["nearest_m"] is not None for m in metrics.values()))
+
+
+class AccessProxyAggregateTests(unittest.TestCase):
+    def test_proxy_meta_is_exact(self):
+        out = backend_app.access()
+        proxy = out["proxy"]
+        self.assertEqual(proxy["name"], "400 m straight-line stop-access proxy")
+        self.assertEqual(proxy["radius_m"], 400)
+        self.assertEqual(proxy["method"], "haversine straight-line")
+        self.assertEqual(proxy["does_not_mean"], [
+            "walking distance", "network distance", "catchment population",
+            "service frequency", "vehicle location"])
+        self.assertTrue(proxy["zero_handling"])
+
+    def test_area_aggregates_are_consistent_rounded_and_deterministic(self):
+        backend_app._stop_access_cache = None
+        first = backend_app.access()
+        backend_app._stop_access_cache = None
+        second = backend_app.access()
+        self.assertEqual(first["areas"], second["areas"])
+        metrics = backend_app.stop_access()
+        mapping = backend_app.registry_stop_areas()
+        expected_with = sum(1 for sid in mapping if metrics[sid]["neighbours_400m"] > 0)
+        self.assertEqual(
+            sum(a["stops_with_neighbour_400m"] for a in first["areas"]), expected_with)
+        registry_total = len(backend_app.registry_stops())
+        self.assertEqual(first["matched_stops"], len(mapping))
+        self.assertEqual(first["unmatched_stops"], registry_total - len(mapping))
+        for area in first["areas"]:
+            self.assertLessEqual(area["stops_with_neighbour_400m"], area["stops"])
+            if area["stops"] == 0:
+                self.assertIsNone(area["share_with_neighbour_400m"])
+                self.assertIsNone(area["median_nearest_stop_m"])
+                continue
+            self.assertEqual(area["share_with_neighbour_400m"],
+                             round(area["stops_with_neighbour_400m"] / area["stops"], 3))
+            self.assertGreaterEqual(area["share_with_neighbour_400m"], 0)
+            self.assertLessEqual(area["share_with_neighbour_400m"], 1)
+            self.assertEqual(area["median_nearest_stop_m"],
+                             round(area["median_nearest_stop_m"], 1))
+            self.assertGreater(area["median_nearest_stop_m"], 0)
 
 
 if __name__ == "__main__":

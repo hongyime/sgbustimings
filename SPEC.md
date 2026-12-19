@@ -149,7 +149,7 @@ is no vehicle map, vehicle marker or position API; the stop map shows stops only
 |---|---|---|---|
 | `data/planning_areas.geojson` | URA via data.gov.sg `d_2cc750190544007400b2cfd5d7f53209` | MP2025 | Provenance + sha256 recorded; served by `/api/explorer/boundary`. |
 | `data/stops.json` | BusRouter SG public mirror of LTA DataMall | Registry frozen 2026-12-13 | Re-bootstrap is a versioned event, not a routine fetch. |
-| `data/population_ghs2025.json` | SingStat GHS 2025, dataset `d_c5001956eb3cba0d6805f7c28f53d4db` (`Number` / `Total_Total`) | Population areas = URA MP2019 | **Not in repo yet** (blocker B1). 55 rows; the 55/55 name match and the Singapore Open Data Licence (free reuse) are user-verified 2026-12-19. Pending: pinned asset download, `_meta` (publisher, dataset id, population/area vintage, retrieved date, licence URL/name, sha256). Bundled shape = `_meta` + the 55 area totals only; invalid shape/count fails closed. |
+| `data/population_ghs2025.json` | SingStat GHS 2025, dataset `d_c5001956eb3cba0d6805f7c28f53d4db` (`Number` / `Total_Total`) | Population areas = URA MP2019 | Bundled 2026-12-19 (A2, B1 resolved): 55 rows; the 55/55 name match and the Singapore Open Data Licence (free reuse) are user-verified 2026-12-19. `_meta` carries publisher, dataset id, population/area vintage, retrieved date, licence URL/name and the raw CSV sha256. Bundled shape = `_meta` + the 55 area totals only; invalid shape/count fails closed. |
 | Area join | Exact uppercase planning-area name | GHS2025/MP2019 vs MP2025 | **Resolved**: name-joined dual-vintage comparison only; no mapping file, no allocation weights, no boundary-identity claim. |
 
 Mismatch rules: population is joined only by exact uppercase name, never by code or fuzzy
@@ -245,7 +245,7 @@ code.
 - T7: Retention tiers — git rollups kept forever (`scripts/rollup_git.py`); PG hourly bounded to 90d with daily prune (`scripts/rollup.py --hourly-days`, bounds Supabase free-tier growth that doc 06 flagged as 'weeks, not months' under keep-forever PG)
 - R1: Canonical stop-list source — RESOLVED 2026-12-13: BusRouter public JSON (no key); DataMall BusStops API remains the first-party alternative if a free AccountKey is ever registered
 
-### A-series tasks (2026-12-19; spec only, not implemented)
+### A-series tasks (2026-12-19; A2 done, A3 in progress, A4 superseded, A5 gated)
 
 - A0: Definitions — the glossary above is normative for all new fields and copy. Blocked-by: none.
 - A1: ETA-state honesty + Recorded ETA state view (2B) — make the selected-stop board the
@@ -262,10 +262,11 @@ code.
   Visual proof: Playwright screenshot of the board at 390 px and 1280 px, light and dark,
   showing timestamp + source + disclaimer; 0 console errors.
   Blocked-by: A0.
-- A2: Population provenance + dual-vintage lens — add `data/population_ghs2025.json` with
-  `_meta`; implement `/api/access` joining by exact uppercase name (55/55, 0 unmatched), with
-  both vintage labels, the mismatch note, raw counts and `stops_per_10k`; render the note next
-  to every per-10k value; add the 55/55 contract test. Blocked-by: B1, A0.
+- A2: Population provenance + dual-vintage lens — DONE 2026-12-19 (commit 6d3d88a):
+  `data/population_ghs2025.json` with `_meta`; `/api/access` joins by exact uppercase name
+  (55/55, 0 unmatched) with both vintage labels, the mismatch note, raw counts and
+  `stops_per_10k`; the note renders next to every per-10k value; 55/55 contract test in
+  `tests/test_access.py`. Blocked-by: B1, A0 (both resolved).
 - A3: 400 m proxy — per-stop nearest distance/neighbours and per-area aggregates; Leaflet
   `L.circle` radius 400 for the selected stop with the exact lens name; unit test with 399/401 m
   fixtures. Blocked-by: A0.
@@ -328,10 +329,9 @@ code.
 
 ## A-series blockers
 
-- **B1**: `data/population_ghs2025.json` is still not in the repo. Dataset
-  `d_c5001956eb3cba0d6805f7c28f53d4db` is identified; its 55/55 name match and the Singapore
-  Open Data Licence (free reuse) are user-verified (2026-12-19). Pending only: pinned asset
-  download, `_meta` and sha256. It was not downloaded in this task.
+- **B1**: RESOLVED 2026-12-19 (A2, commit 6d3d88a) - `data/population_ghs2025.json` is
+  bundled with `_meta` (publisher, dataset id, vintages, retrieved date, licence, raw CSV
+  sha256) and the 55 planning-area totals; 55/55 exact uppercase name match.
 - **B2**: RESOLVED 2026-12-19 - exact uppercase name join replaces the mapping; per-10k is allowed under the dual-vintage labels and mismatch note.
 - **B3**: BusRouter topology version/licence/hash are not recorded; the gate is not passed.
 

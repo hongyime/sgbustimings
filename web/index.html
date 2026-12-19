@@ -38,7 +38,7 @@
 </header>
 <main id="content">
   <section class="panel" aria-label="Network status"><div class="panel-inner"><div class="stats" id="stats" role="status" aria-live="polite">Loading network status…</div></div></section>
-  <section class="panel" id="explorer" aria-labelledby="explorer-heading"><div class="panel-inner"><div class="section-heading"><span class="section-index">01</span><h2 id="explorer-heading">Service diversity explorer</h2></div><div class="control-row"><label class="control">Lookback<select id="explorerDays" name="days"><option value="7">Last 7 days</option><option value="30" selected>Last 30 days</option><option value="90">Last 90 days</option><option value="365">Last 365 days</option></select></label><button type="button" id="legendToggle" aria-expanded="false" aria-controls="explorerLegend">Legend</button></div><div class="status-line" id="explorerHint" role="status" aria-live="polite">Loading service diversity…</div><p class="hint" id="populationNote">Population comparison loads with the explorer.</p><div class="explorer-layout"><section id="explorerMap" class="map explorer-map" aria-label="Planning area service diversity map"></section><aside id="areaDetail" class="area-detail" aria-labelledby="areaDetailHeading" hidden><h3 id="areaDetailHeading" tabindex="-1">Planning area</h3><dl id="areaDetailBody"></dl><details><summary>Methodology &amp; confidence</summary><p id="areaMethodology"></p></details></aside></div><div id="explorerLegend" class="legend" role="group" hidden aria-label="Service diversity legend"></div><details class="area-browse"><summary>Browse all planning areas as a list</summary><div class="table-scroll"><table><caption class="sr-only">Planning areas with service diversity for the selected lookback, plus population (GHS2025/MP2019 on URA MP2019 area names) and stops per 10k compared against URA MP2025 geometry</caption><thead><tr><th scope="col">Area</th><th scope="col">Services</th><th scope="col">Stops</th><th scope="col">Population (GHS2025/MP2019)</th><th scope="col">Stops per 10k</th><th scope="col">Confidence</th></tr></thead><tbody id="areaList"></tbody></table></div></details></div></section>
+  <section class="panel" id="explorer" aria-labelledby="explorer-heading"><div class="panel-inner"><div class="section-heading"><span class="section-index">01</span><h2 id="explorer-heading">Service diversity explorer</h2></div><div class="control-row"><label class="control">Lookback<select id="explorerDays" name="days"><option value="7">Last 7 days</option><option value="30" selected>Last 30 days</option><option value="90">Last 90 days</option><option value="365">Last 365 days</option></select></label><button type="button" id="legendToggle" aria-expanded="false" aria-controls="explorerLegend">Legend</button></div><div class="status-line" id="explorerHint" role="status" aria-live="polite">Loading service diversity…</div><p class="hint" id="populationNote">Population comparison loads with the explorer.</p><p class="hint" id="proxyNote"><strong>400 m straight-line stop-access proxy</strong> - straight-line stop proximity only, not walking distance, network distance, catchment population, service frequency or vehicle location. Neighbours are other registry stops within 400 m by haversine distance; share is over stops with coordinates; median nearest-stop distance is null when no stop in the area has a measurable nearest stop.</p><div class="explorer-layout"><section id="explorerMap" class="map explorer-map" aria-label="Planning area service diversity map"></section><aside id="areaDetail" class="area-detail" aria-labelledby="areaDetailHeading" hidden><h3 id="areaDetailHeading" tabindex="-1">Planning area</h3><dl id="areaDetailBody"></dl><details><summary>Methodology &amp; confidence</summary><p id="areaMethodology"></p></details></aside></div><div id="explorerLegend" class="legend" role="group" hidden aria-label="Service diversity legend"></div><details class="area-browse"><summary>Browse all planning areas as a list</summary><div class="table-scroll"><table><caption class="sr-only">Planning areas with service diversity for the selected lookback, plus population (GHS2025/MP2019 on URA MP2019 area names) and stops per 10k compared against URA MP2025 geometry, and the 400 m straight-line stop-access proxy (straight-line stop proximity, not walking distance or catchment)</caption><thead><tr><th scope="col">Area</th><th scope="col">Services</th><th scope="col">Stops</th><th scope="col">Population (GHS2025/MP2019)</th><th scope="col">Stops per 10k</th><th scope="col">Stops with neighbour ≤400 m (share)</th><th scope="col">Median nearest stop (m)</th><th scope="col">Confidence</th></tr></thead><tbody id="areaList"></tbody></table></div></details></div></section>
   <section class="panel" id="finder" aria-labelledby="finder-heading"><div class="panel-inner"><div class="section-heading"><span class="section-index">02</span><h2 id="finder-heading">Find a bus stop</h2></div><div class="control-row"><label class="control">Bus stop<select id="stopSelect" name="stop" disabled><option value="">Loading stops…</option></select></label><label class="control">Filter stops<input id="stopFilter" name="stop-filter" type="search" autocomplete="off" placeholder="Stop code or name" ></label></div><div class="status-line" id="sourceHint" role="status" aria-live="polite">Loading stop directory…</div></div></section>
   <section class="panel" id="arrivals-panel" aria-labelledby="arrivals-heading"><div class="panel-inner"><div class="section-heading"><span class="section-index">03</span><h2 id="arrivals-heading">Recorded ETA state</h2></div><p class="hint" id="boardMeta"><strong>Recorded ETA state</strong> · <span id="boardSnapshot">No snapshot selected</span> · <span id="boardSource">Source: unavailable</span> · <strong>Prediction snapshot - not vehicle location.</strong></p><div id="arrivals" class="board" role="status" aria-live="polite">Choose a stop to see its recorded ETA state.</div><div class="service-row" id="serviceRow" role="group" aria-label="Choose a service for history"></div></div></section>
   <section class="panel" id="network" aria-labelledby="network-heading"><div class="panel-inner"><div class="section-heading"><span class="section-index">04</span><h2 id="network-heading">Network map</h2></div><section id="map" class="map" aria-label="Bus stop network map"></section><div class="hint" id="mapHint" role="status" aria-live="polite">Stops are drawn on demand.</div><button type="button" id="showStopsMap" class="retry">Show all stops on map</button></div></section>
@@ -80,8 +80,8 @@
     }
   }
   async function loadArrivals(stopId) {
-    currentStopId = stopId; activatePanel("arrivals-panel"); setBoardMeta(null, null, true); $("#arrivals").textContent = `Loading recorded ETA state for stop ${stopId}…`; $("#serviceRow").innerHTML = "";
-    let data; try { data = await fetchJson(`/api/stops/${stopId}/arrivals`); } catch (e) { setBoardMeta(null, null); $("#arrivals").innerHTML = requestError(`Could not load recorded ETA state for stop ${stopId}: ${e.message}.`, "arrivals"); return; }
+    currentStopId = stopId; activatePanel("arrivals-panel"); setBoardMeta(null, null, true); $("#arrivals").textContent = `Loading recorded ETA state for stop ${stopId}…`; $("#serviceRow").innerHTML = ""; updateAccessCircle();
+    let data; try { data = await fetchJson(`/api/stops/${stopId}/arrivals`); } catch (e) { clearAccessCircle(); setBoardMeta(null, null); $("#arrivals").innerHTML = requestError(`Could not load recorded ETA state for stop ${stopId}: ${e.message}.`, "arrivals"); return; }
     const byService = {}; for (const r of data.arrivals) (byService[r.service_no] ||= []).push(r); const services = Object.keys(byService).sort();
     if (!services.length) { setBoardMeta(null, data.source); $("#arrivals").textContent = "No recorded ETA state for this stop yet. Try another stop or check again shortly."; $("#chartHint").textContent = "Select a service when recorded ETA state is available to view history."; return; }
     setBoardMeta(data.arrivals[0].snapshot_ts, data.source);
@@ -102,10 +102,20 @@
     const hint = $("#mapHint"); if (!window.L) { setHint("#mapHint", "Map is unavailable because its map library did not load.", true); hint.insertAdjacentHTML("beforeend", ` ${retryButton("map")}`); return; }
     try {
       if (!window._map) { window._map = L.map("map").setView([1.3521, 103.8198], 11); L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom:19, attribution:"&copy; OpenStreetMap contributors" }).addTo(window._map); window._layer = L.layerGroup().addTo(window._map); }
-      window._layer.clearLayers(); const pts = stops.filter((s) => s.lat != null && s.lng != null); const groups = new Map(); for (const s of pts) { const key = `${s.lat.toFixed(2)},${s.lng.toFixed(2)}`; (groups.get(key) || groups.set(key, []).get(key)).push(s); }
+      window._layer.clearLayers(); updateAccessCircle(); const pts = stops.filter((s) => s.lat != null && s.lng != null); const groups = new Map(); for (const s of pts) { const key = `${s.lat.toFixed(2)},${s.lng.toFixed(2)}`; (groups.get(key) || groups.set(key, []).get(key)).push(s); }
       setHint("#mapHint", `${pts.length} stops with coordinates, grouped into ${groups.size} pins. Select a single pin to load that stop.`);
       for (const g of groups.values()) { const first = g[0]; L.circleMarker([first.lat, first.lng], { radius:g.length > 1 ? 6 : 3, color:"#087d8f", fillOpacity:.7 }).addTo(window._layer).on("click", () => { if (g.length === 1) { $("#stopSelect").value = first.stopId; setStopParam(first.stopId); loadArrivals(first.stopId); } else window._map.setView([first.lat, first.lng], Math.min(18, (window._map.getZoom() || 11) + 2)); }).bindTooltip(g.length === 1 ? `${esc(first.stopId)} ${esc(first.name ?? "")}` : `${g.length} stops`); }
     } catch (e) { setHint("#mapHint", `Could not draw the map: ${e.message}.`, true); hint.insertAdjacentHTML("beforeend", ` ${retryButton("map")}`); }
+  }
+  function clearAccessCircle() { if (window._accessCircle) { window._accessCircle.remove(); window._accessCircle = null; } }
+  function updateAccessCircle() {
+    if (!window.L || !window._map) return;
+    clearAccessCircle();
+    const stop = allStops.find((s) => s.stopId === currentStopId);
+    if (!stop || stop.lat == null || stop.lng == null) return;
+    const circle = L.circle([stop.lat, stop.lng], { radius: 400, color: cssToken("--teal"), weight: 2, fillColor: cssToken("--teal"), fillOpacity: 0.1, interactive: false }).addTo(window._map);
+    const el = circle.getElement(); if (el) el.setAttribute("aria-hidden", "true");
+    window._accessCircle = circle;
   }
   document.addEventListener("click", (e) => { const action = e.target.dataset.retry; if (!action) return; if (action === "stats") loadStats(); if (action === "stops") loadStops(); if (action === "arrivals" && currentStopId) loadArrivals(currentStopId); if (action === "history" && currentStopId && currentService) loadChart(currentStopId, currentService, currentDays); if (action === "map" && allStops.length) drawMap(allStops); if (action === "explorer") initExplorer(); });
   const AREA_DAYS = [7, 30, 90, 365], DIV_STEPS = 5;
@@ -142,7 +152,7 @@
   }
   function renderAreaList() {
     $("#areaList").innerHTML = Object.values(areaStats).sort((a, b) => (a.name || "").localeCompare(b.name || "")).map((a) =>
-      `<tr><td><button type="button" data-area="${esc(a.code)}" aria-current="${a.code === selectedArea}">${esc(pretty(a.name))}</button></td><td>${a.distinct_services}</td><td>${a.observed_stops}</td><td>${populationText(a.code)}</td><td>${per10kText(a.code)}</td><td>${esc(a.confidence)}</td></tr>`).join("");
+      `<tr><td><button type="button" data-area="${esc(a.code)}" aria-current="${a.code === selectedArea}">${esc(pretty(a.name))}</button></td><td>${a.distinct_services}</td><td>${a.observed_stops}</td><td>${populationText(a.code)}</td><td>${per10kText(a.code)}</td><td>${proxyText(a.code)}</td><td>${medianNearestText(a.code)}</td><td>${esc(a.confidence)}</td></tr>`).join("");
   }
   function populationText(code) {
     if (accessError) return "unavailable";
@@ -156,6 +166,30 @@
     const a = accessByCode[code];
     if (!a || a.stops_per_10k == null) return "n/a";
     return `${a.stops_per_10k} <span class="vintage-tag">GHS2025/MP2019 vs MP2025</span>`;
+  }
+  const PROXY_NAME = "400 m straight-line stop-access proxy";
+  function proxyText(code) {
+    if (accessError) return "unavailable";
+    const a = accessByCode[code];
+    if (!a) return accessData ? "unmatched" : "loading…";
+    if (a.stops_with_neighbour_400m == null) return "n/a";
+    return a.share_with_neighbour_400m == null
+      ? String(a.stops_with_neighbour_400m)
+      : `${a.stops_with_neighbour_400m} (${a.share_with_neighbour_400m.toFixed(3)})`;
+  }
+  function medianNearestText(code) {
+    const a = accessByCode[code];
+    if (!a || a.median_nearest_stop_m == null) return "n/a";
+    return `${a.median_nearest_stop_m.toFixed(1)} m`;
+  }
+  function renderProxyNote() {
+    const note = $("#proxyNote");
+    if (accessError) { note.textContent = `${PROXY_NAME} unavailable (${accessError}). It is a straight-line stop-proximity proxy only - not walking distance, network distance, catchment population, service frequency or vehicle location.`; return; }
+    if (!accessData) return;
+    const p = accessData.proxy || {};
+    const terms = p.does_not_mean || [];
+    const termText = terms.length > 1 ? `${terms.slice(0, -1).join(", ")} or ${terms[terms.length - 1]}` : (terms[0] || "");
+    note.textContent = `${p.name || PROXY_NAME} - radius ${p.radius_m} m, ${p.method || "haversine"} between registry stop coordinates. It is a stop-proximity/density proxy only; it does not mean ${termText}. ${p.zero_handling || ""}`;
   }
   function renderPopulationNote() {
     const note = $("#populationNote");
@@ -174,6 +208,7 @@
       accessData = null; accessByCode = {}; accessError = e.message;
     }
     renderPopulationNote();
+    renderProxyNote();
     if (explorerData) renderAreaList();
     if (selectedArea && areaStats[selectedArea]) renderAreaDetail(selectedArea);
   }
@@ -193,7 +228,7 @@
     const a = accessByCode[code];
     const population = !a ? (accessData ? "unmatched" : "loading…") : a.population == null ? (a.population_status === "nil_or_negligible" ? `nil/negligible (source value: ${esc(a.population_source_value)})` : "unavailable") : a.population.toLocaleString("en-SG");
     const per10k = a && a.stops_per_10k != null ? `${a.stops_per_10k} <span class="vintage-tag">GHS2025/MP2019 vs MP2025</span>` : "not computed";
-    $("#areaDetailBody").innerHTML = `<dt>Distinct services</dt><dd>${s.distinct_services}</dd><dt>Observed stops</dt><dd>${s.observed_stops}</dd><dt>Coverage</dt><dd>${esc(coverage)}</dd><dt>Confidence</dt><dd>${esc(s.confidence)}</dd><dt>Source</dt><dd>${esc(explorerData.source)}</dd><dt>Population (GHS2025/MP2019)</dt><dd>${population}</dd><dt>Source population area (MP2019)</dt><dd>${esc(a?.population_area_mp2019 ?? "unmatched")}</dd><dt>Population mapping</dt><dd>${esc(a?.population_mapping_status ?? (accessError ? "unavailable" : "loading"))}</dd><dt>Stops per 10k</dt><dd>${per10k}</dd>`;
+    $("#areaDetailBody").innerHTML = `<dt>Distinct services</dt><dd>${s.distinct_services}</dd><dt>Observed stops</dt><dd>${s.observed_stops}</dd><dt>Coverage</dt><dd>${esc(coverage)}</dd><dt>Confidence</dt><dd>${esc(s.confidence)}</dd><dt>Source</dt><dd>${esc(explorerData.source)}</dd><dt>Population (GHS2025/MP2019)</dt><dd>${population}</dd><dt>Source population area (MP2019)</dt><dd>${esc(a?.population_area_mp2019 ?? "unmatched")}</dd><dt>Population mapping</dt><dd>${esc(a?.population_mapping_status ?? (accessError ? "unavailable" : "loading"))}</dd><dt>Stops per 10k</dt><dd>${per10k}</dd><dt>Stops with a 400 m neighbour</dt><dd>${a?.stops_with_neighbour_400m ?? "n/a"}</dd><dt>Share with a 400 m neighbour</dt><dd>${a?.share_with_neighbour_400m == null ? "n/a" : a.share_with_neighbour_400m.toFixed(3)}</dd><dt>Median nearest stop</dt><dd>${a?.median_nearest_stop_m == null ? "n/a" : `${a.median_nearest_stop_m.toFixed(1)} m`}</dd>`;
     $("#areaMethodology").textContent = `${explorerData.methodology} Confidence: ${explorerData.confidence_label}. Boundary: ${explorerData.boundary_vintage}.`;
   }
   function selectArea(code, { focus = false } = {}) {

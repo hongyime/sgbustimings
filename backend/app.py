@@ -5,7 +5,9 @@ import gzip
 import io
 import json
 import logging
+import math
 import os
+import statistics
 import time
 import urllib.error
 import urllib.request
@@ -49,10 +51,30 @@ POPULATION_MISMATCH_NOTE = (
     "Name equality does not imply identical boundaries or spatial allocation. "
     "Per-10k values are a dual-vintage comparison only."
 )
+ACCESS_PROXY_NAME = "400 m straight-line stop-access proxy"
+ACCESS_RADIUS_M = 400.0
+ACCESS_DOES_NOT_MEAN = [
+    "walking distance", "network distance", "catchment population",
+    "service frequency", "vehicle location",
+]
+ACCESS_ZERO_HANDLING = (
+    "A stop with no stop within 400 m still has a nearest-stop distance and counts as "
+    "0 neighbours; nearest distance is null only when fewer than two stops have "
+    "coordinates. Areas with no stops get null share and median; median is null when no "
+    "stop in the area has a nearest distance. Share is over stops with coordinates. "
+    "Neighbours come from the whole registry, so a stop outside every planning area can "
+    "be a neighbour but appears in no area row."
+)
+EARTH_RADIUS_M = 6371008.8
+# 400 m spans under 0.0036 deg of latitude and (near Singapore) longitude, so the
+# 3x3 block of cells around a stop always contains every stop within the radius.
+ACCESS_GRID_CELL_DEG = ACCESS_RADIUS_M / 111000.0
 _explorer_areas: list[dict] | None = None
 _stop_area: dict[str, str] | None = None
+_registry_stop_area: dict[str, str] | None = None
 _registry_area_counts: dict[str, int] | None = None
 _population_cache: tuple[dict[str, dict], dict, str | None] | None = None
+_stop_access_cache: dict[str, dict] | None = None
 
 
 def planning_areas() -> list[dict]:
@@ -136,15 +158,94 @@ def stop_area_map() -> dict[str, str]:
     return _stop_area
 
 
+def registry_stop_areas() -> dict[str, str]:
+    """Registry stop -> MP2025 area code, cached; /api/access never queries the DB."""
+    global _registry_stop_area
+    if _registry_stop_area is None:
+        _registry_stop_area = _map_stops_to_areas(registry_stops())
+    return _registry_stop_area
+
+
 def registry_area_counts() -> dict[str, int]:
-    """Stops per MP2025 area code from the registry only - /api/access never queries the DB."""
     global _registry_area_counts
     if _registry_area_counts is None:
         counts: dict[str, int] = {}
-        for code in _map_stops_to_areas(registry_stops()).values():
+        for code in registry_stop_areas().values():
             counts[code] = counts.get(code, 0) + 1
         _registry_area_counts = counts
     return _registry_area_counts
+
+
+def haversine_m(lat1: float, lng1: float, lat2: float, lng2: float) -> float:
+    """Exact great-circle distance in metres on the mean Earth sphere."""
+    phi1, phi2 = math.radians(lat1), math.radians(lat2)
+    d_phi = phi2 - phi1
+    d_lambda = math.radians(lng2 - lng1)
+    a = math.sin(d_phi / 2) ** 2 + math.cos(phi1) * math.cos(phi2) * math.sin(d_lambda / 2) ** 2
+    a = min(1.0, max(0.0, a))
+    return 2 * EARTH_RADIUS_M * math.atan2(math.sqrt(a), math.sqrt(1 - a))
+
+
+def stop_access_metrics(stops: dict[str, dict]) -> dict[str, dict]:
+    """Per stop: nearest-stop distance (m) and count of other stops within 400 m.
+
+    Spatial grid with expanding rings: exact haversine runs only on candidate cells,
+    never on all pairs of the 5,210-stop registry. After ring k, any unvisited stop is
+    more than k cells away, so the search stops once the best distance found is below
+    that safe lower bound. Nearest stays null only with fewer than two valid stops.
+    """
+    points: list[tuple[str, float, float]] = []
+    for stop_id in sorted(stops):
+        row = stops[stop_id]
+        lat, lng = row.get("lat"), row.get("lng")
+        if lat is None or lng is None:
+            continue
+        points.append((stop_id, float(lat), float(lng)))
+    if not points:
+        return {}
+    if len(points) == 1:
+        return {points[0][0]: {"nearest_m": None, "neighbours_400m": 0}}
+    buckets: dict[tuple[int, int], list[tuple[str, float, float]]] = {}
+    for point in points:
+        key = (math.floor(point[1] / ACCESS_GRID_CELL_DEG),
+               math.floor(point[2] / ACCESS_GRID_CELL_DEG))
+        buckets.setdefault(key, []).append(point)
+    m_per_deg = math.pi * EARTH_RADIUS_M / 180
+    min_cos = min(math.cos(math.radians(abs(lat))) for _, lat, _ in points)
+    ring_bound_m = ACCESS_GRID_CELL_DEG * m_per_deg * min_cos
+    metrics: dict[str, dict] = {}
+    for stop_id, lat, lng in points:
+        row = math.floor(lat / ACCESS_GRID_CELL_DEG)
+        col = math.floor(lng / ACCESS_GRID_CELL_DEG)
+        nearest: float | None = None
+        neighbours = 0
+        ring = 0
+        while True:
+            for d_row in range(-ring, ring + 1):
+                for d_col in range(-ring, ring + 1):
+                    if ring and max(abs(d_row), abs(d_col)) != ring:
+                        continue
+                    for other_id, other_lat, other_lng in buckets.get((row + d_row, col + d_col), ()):
+                        if other_id == stop_id:
+                            continue
+                        distance = haversine_m(lat, lng, other_lat, other_lng)
+                        if distance <= ACCESS_RADIUS_M:
+                            neighbours += 1
+                        if nearest is None or distance < nearest:
+                            nearest = distance
+            if nearest is not None and nearest <= ring * ring_bound_m:
+                break
+            ring += 1
+        metrics[stop_id] = {"nearest_m": nearest, "neighbours_400m": neighbours}
+    return metrics
+
+
+def stop_access() -> dict[str, dict]:
+    """Cached proxy metrics from the frozen registry: same input, same output."""
+    global _stop_access_cache
+    if _stop_access_cache is None:
+        _stop_access_cache = stop_access_metrics(registry_stops())
+    return _stop_access_cache
 
 
 def population_asset() -> tuple[dict[str, dict], dict, str | None]:
@@ -624,7 +725,7 @@ def explorer(days: int = 30) -> dict:
 
 @app.get("/api/access")
 def access() -> dict:
-    """Registry-only population comparison: no DB, no Redis, no archive query."""
+    """Registry-only population comparison and 400 m proxy: no DB, no Redis, no archive query."""
     areas = planning_areas()
     population, pop_meta, pop_error = population_asset()
     geometry: dict[str, dict] = {}
@@ -647,6 +748,11 @@ def access() -> dict:
     counts = registry_area_counts()
     matched_stops = sum(counts.values())
     registry_total = len(registry_stops())
+    proxy_by_area: dict[str, list[dict]] = {}
+    for stop_id, code in registry_stop_areas().items():
+        metric = stop_access().get(stop_id)
+        if metric is not None:
+            proxy_by_area.setdefault(code, []).append(metric)
     out_areas = []
     for key, area in geometry.items():
         entry = population.get(key)
@@ -661,11 +767,19 @@ def access() -> dict:
         stops_per_10k = None
         if join_complete and pop is not None and pop > 0:
             stops_per_10k = round(stops_n * 10000 / pop, 2)
+        proxy_rows = proxy_by_area.get(area["code"], [])
+        nearest_values = [m["nearest_m"] for m in proxy_rows if m["nearest_m"] is not None]
+        with_neighbour = sum(1 for m in proxy_rows if m["neighbours_400m"] > 0)
         out_areas.append({
             "code": area["code"],
             "name": area["name"],
             "region": area["region"],
             "stops": stops_n,
+            "stops_with_neighbour_400m": with_neighbour,
+            "share_with_neighbour_400m": (
+                round(with_neighbour / len(proxy_rows), 3) if proxy_rows else None),
+            "median_nearest_stop_m": (
+                round(statistics.median(nearest_values), 1) if nearest_values else None),
             "population": pop,
             "population_source_value": entry["source_value"] if entry else None,
             "population_status": entry["status"] if entry else (
@@ -699,6 +813,13 @@ def access() -> dict:
             },
             "mapping_status": mapping_status,
             "mismatch_note": POPULATION_MISMATCH_NOTE,
+        },
+        "proxy": {
+            "name": ACCESS_PROXY_NAME,
+            "radius_m": int(ACCESS_RADIUS_M),
+            "method": "haversine straight-line",
+            "does_not_mean": list(ACCESS_DOES_NOT_MEAN),
+            "zero_handling": ACCESS_ZERO_HANDLING,
         },
         "matched_stops": matched_stops,
         "unmatched_stops": max(0, registry_total - matched_stops),

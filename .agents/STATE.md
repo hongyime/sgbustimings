@@ -1,6 +1,9 @@
 # STATE
 
-## 2026-12-19 - V1 Service Diversity Explorer implemented (UNCOMMITTED, awaiting lead vet)
+## 2026-12-19 - Labeler trigger restored to pull_request (UNCOMMITTED)
+- Template sync 64a12e8 put `.github/workflows/labeler.yml` back on `pull_request_target`, which GitHub blocks on this public repo (startup_failure with zero jobs, recorded earlier). Trigger changed back to `pull_request`; the job `if` (dependabot exclusion), permissions and steps are untouched, and the stale inline comment claiming pull_request_target is safer was dropped with the trigger. Known limit unchanged: fork PRs get a read-only token and are not labelled. YAML parses; no workflow uses pull_request_target anymore.
+
+## 2026-12-19 - V1 Service Diversity Explorer implemented and shipped (57a61b3 on main)
 - New DB-first `/api/explorer?days=7|30|90|365` (default 30): per URA planning area, distinct service_no observed at mapped stops in the window, plus observed_stops, first/last observation, source, per-area confidence (high/medium/none) and the methodology label. Aggregates arrivals + hourly_stats; Redis-cached 300s with the history pattern; no DB -> `source=unavailable, insufficient_data=true`, never latest.json. `/api/explorer/boundary` serves the authoritative URA MP25 GeoJSON (FileResponse, 1d cache). `vercel.json` includeFiles gained data/planning_areas.geojson.
 - Boundary provenance: URA Master Plan 2025 Planning Area Boundary (No Sea), dataset d_2cc750190544007400b2cfd5d7f53209 from data.gov.sg (public poll-download, no auth), Singapore Open Data Licence v1.0, retrieved 2026-12-19; raw file unmodified, sha256 e6ecc1743de5c39ec154a30b3b8037896fbc6c5f863e10c7dbfd77de12706c9c. Assignment uses the unsimplified polygons.
 - UI: Explorer is section 01 and first nav item; 55-area Leaflet polygon layer (no area labels, keyboard off on polygons), sequential single-hue `--div-0..4` scale, legend toggle (aria-expanded), one opaque detail surface (grid rail on desktop, stacked panel on mobile), full non-map area list table, ?days=&area= preserved alongside ?stop=. Stops map no longer auto-draws pins (explicit "Show all stops on map").

@@ -1,9 +1,9 @@
 # STATE
 
-## 2026-12-19 - C2 Recorded prediction availability by hour shipped, pending CI (feat(frequency))
+## 2026-12-19 - C2 Recorded prediction availability by hour shipped, CI verified (feat(frequency))
 - DB-only `GET /api/stops/{stop_id}/frequency?service=<service_no>` (required non-blank service, 422 otherwise): a fixed 90-day recorded ETA-state availability profile from `arrivals` + `hourly_stats`, queried separately by stop+service+time. It answers only in which UTC hours this service had recorded ETA prediction states at this stop - not bus frequency, headway, actual bus or arrival counts, reliability, schedule adherence or vehicle location. Same 0..180 lead filter as C1; 24 UTC-hour rows with `samples`, `raw_samples`, `rollup_samples`, `active_utc_days` (raw/hourly dates deduped) and `avg_prediction_states_per_active_day` (2 dp or null); no git/latest/Redis fallback. Without DB: `source=unavailable`, `insufficient_data=true`, 24 zero/null rows.
 - UI: compact "Recorded prediction availability by hour" table in the Recorded ETA state panel after Trend; resets on stop change, fetches only through service selection, stale-token + retry, raw/rollup coverage visible, no chart, existing mobile scroll.
-- Proof: 83 unittest pass including PG integration on bus_test; html-validate clean; node --check OK; git diff --check clean; Playwright smoke 1280/390 px - 24 rows, hour 07 = 3 samples (1 raw + 2 rollup) over 2 active UTC days (avg 1.5), 0 console errors, no page overflow (table scrolls at 390 px).
+- Proof: 83 unittest pass including PG integration on bus_test; html-validate clean; node --check OK; git diff --check clean; Playwright smoke 1280/390 px - 24 rows, hour 07 = 3 samples (1 raw + 2 rollup) over 2 active UTC days (avg 1.5), 0 console errors, no page overflow (table scrolls at 390 px). GitHub CI green on 2d42ed5 (all check-runs success); production not re-checked here.
 - Next: Reliability Lab.
 
 ## 2026-12-19 - C1 Predicted wait trend shipped; CI and production verified (feat(trend))

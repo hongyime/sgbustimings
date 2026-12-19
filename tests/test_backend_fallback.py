@@ -2,7 +2,7 @@ import gzip
 import os
 import sys
 import unittest
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -112,6 +112,45 @@ class _MemoryRedis:
         self.store[key] = value
 
 
+FIXED_NOW = datetime(2026, 12, 19, 12, 0, tzinfo=timezone.utc)
+
+
+class _ServiceCursor:
+    """In-memory stand-in that answers per (stop, service) and records SQL."""
+
+    def __init__(self, arrivals, hourly, calls):
+        self.arrivals = arrivals
+        self.hourly = hourly
+        self.calls = calls
+        self.rows = []
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def execute(self, sql, params=None):
+        self.calls.append((sql, params))
+        service = params[1]
+        self.rows = self.arrivals.get(service, []) if "FROM arrivals" in sql else self.hourly.get(service, [])
+
+    def fetchall(self):
+        return self.rows
+
+
+class _ServiceConn:
+    def __init__(self, arrivals, hourly):
+        self.calls = []
+        self.cursor_obj = _ServiceCursor(arrivals, hourly, self.calls)
+
+    def cursor(self):
+        return self.cursor_obj
+
+    def close(self):
+        pass
+
+
 
 def make_row(stop="54621", svc="71", snap="2026-12-14T13:44:14+00:00",
              eta="2026-12-14T13:50:14+00:00"):
@@ -124,7 +163,8 @@ class BackendFallbackTests(unittest.TestCase):
     def setUp(self):
         self._orig = {name: getattr(backend_app, name)
                       for name in ("db_conn", "redis_client", "remote_latest_rows",
-                                   "latest_rows", "fetch_remote", "stop_area_map")}
+                                   "latest_rows", "fetch_remote", "stop_area_map",
+                                   "_now_utc")}
         self.addCleanup(self._restore)
         backend_app.db_conn = lambda: None
         backend_app.redis_client = lambda: None
@@ -290,6 +330,128 @@ class BackendFallbackTests(unittest.TestCase):
         self.assertEqual(first, second)
         self.assertEqual(fetches_after_first, 30)
         self.assertEqual(len(calls), fetches_after_first)
+
+    def _fix_now(self):
+        backend_app._now_utc = lambda: FIXED_NOW
+
+    def _lead_rows(self, day, lead, count=1):
+        snap = day.replace(hour=8, minute=0, second=0, microsecond=0)
+        return [(snap, snap + timedelta(minutes=lead)) for _ in range(count)]
+
+    def test_trend_no_db_is_explicit_and_never_uses_live_data(self):
+        self._fix_now()
+        calls = []
+        backend_app.remote_latest_rows = lambda: calls.append("remote") or [make_row()]
+        backend_app.latest_rows = lambda: calls.append("local") or [make_row()]
+        out = backend_app.trend("54621", "71")
+        self.assertEqual(calls, [])
+        self.assertEqual(out["source"], "unavailable")
+        self.assertEqual(out["service"], "71")
+        self.assertTrue(out["insufficient_data"])
+        self.assertIsNone(out["direction"])
+        self.assertEqual(out["samples"], 0)
+        self.assertEqual(len(out["buckets"]), 7)
+        self.assertTrue(all(
+            b["samples"] == 0 and b["raw_samples"] == 0 and b["rollup_samples"] == 0
+            and b["weighted_avg_lead_minutes"] is None for b in out["buckets"]))
+
+    def test_trend_buckets_are_seven_utc_days_oldest_first(self):
+        self._fix_now()
+        out = backend_app.trend("54621", "71")
+        self.assertEqual(
+            [b["date"] for b in out["buckets"]],
+            ["2026-12-13", "2026-12-14", "2026-12-15", "2026-12-16",
+             "2026-12-17", "2026-12-18", "2026-12-19"])
+
+    def test_trend_weights_rollups_and_reports_raw_vs_rollup_coverage(self):
+        self._fix_now()
+        arrivals = self._lead_rows(FIXED_NOW, 10) + self._lead_rows(FIXED_NOW, 20)
+        arrivals += [
+            (FIXED_NOW, FIXED_NOW - timedelta(minutes=5)),
+            (FIXED_NOW, FIXED_NOW + timedelta(minutes=181)),
+        ]
+        hourly_hour = datetime(2026, 12, 13, 16, 30, tzinfo=timezone.utc).astimezone(
+            timezone(timedelta(hours=8)))
+        hourly = [(hourly_hour, 4, 30.0), (FIXED_NOW, 2, 200.0)]
+        backend_app.db_conn = lambda: _ServiceConn({"71": arrivals}, {"71": hourly})
+        out = backend_app.trend("54621", "71")
+        self.assertEqual(out["source"], "db")
+        by_day = {b["date"]: b for b in out["buckets"]}
+        today = by_day["2026-12-19"]
+        self.assertEqual(
+            (today["samples"], today["raw_samples"], today["rollup_samples"]), (2, 2, 0))
+        self.assertEqual(today["weighted_avg_lead_minutes"], 15.0)
+        earlier = by_day["2026-12-13"]
+        self.assertEqual(
+            (earlier["samples"], earlier["raw_samples"], earlier["rollup_samples"]), (4, 0, 4))
+        self.assertEqual(earlier["weighted_avg_lead_minutes"], 30.0)
+        self.assertEqual((out["samples"], out["raw_samples"], out["rollup_samples"]), (6, 2, 4))
+
+    def test_trend_never_mixes_services(self):
+        self._fix_now()
+        arrivals = {"71": self._lead_rows(FIXED_NOW, 10),
+                    "10": self._lead_rows(FIXED_NOW, 100, count=3)}
+        hourly = {"71": [(FIXED_NOW, 2, 40.0)],
+                  "10": [(FIXED_NOW, 8, 120.0)]}
+        conn = _ServiceConn(arrivals, hourly)
+        backend_app.db_conn = lambda: conn
+        out = backend_app.trend("54621", "71")
+        self.assertEqual(out["service"], "71")
+        self.assertEqual((out["samples"], out["raw_samples"], out["rollup_samples"]), (3, 1, 2))
+        self.assertEqual(out["buckets"][-1]["weighted_avg_lead_minutes"], 30.0)
+        for sql, params in conn.calls:
+            self.assertIn("service_no = %s", sql)
+            self.assertEqual(params[:2], ("54621", "71"))
+        other = backend_app.trend("54621", "10")
+        self.assertEqual(other["samples"], 11)
+        self.assertEqual(other["buckets"][-1]["weighted_avg_lead_minutes"],
+                         round((300 + 960) / 11, 2))
+
+    def test_trend_direction_gate_needs_20_samples_and_2_buckets(self):
+        self._fix_now()
+        day1 = FIXED_NOW - timedelta(days=1)
+        backend_app.db_conn = lambda: _ServiceConn(
+            {"71": self._lead_rows(day1, 10, count=10)}, {"71": []})
+        out = backend_app.trend("54621", "71")
+        self.assertTrue(out["insufficient_data"])
+        self.assertIsNone(out["direction"])
+
+        backend_app.db_conn = lambda: _ServiceConn(
+            {"71": self._lead_rows(day1, 10, count=18) + self._lead_rows(FIXED_NOW, 90)},
+            {"71": []})
+        out = backend_app.trend("54621", "71")
+        self.assertEqual(out["samples"], 19)
+        self.assertTrue(out["insufficient_data"])
+        self.assertIsNone(out["direction"])
+
+        backend_app.db_conn = lambda: _ServiceConn(
+            {"71": self._lead_rows(FIXED_NOW, 10, count=20)}, {"71": []})
+        out = backend_app.trend("54621", "71")
+        self.assertEqual(out["bucket_count"], 1)
+        self.assertTrue(out["insufficient_data"])
+        self.assertIsNone(out["direction"])
+
+        backend_app.db_conn = lambda: _ServiceConn(
+            {"71": self._lead_rows(day1, 10, count=10) + self._lead_rows(FIXED_NOW, 20, count=10)},
+            {"71": []})
+        out = backend_app.trend("54621", "71")
+        self.assertFalse(out["insufficient_data"])
+        self.assertEqual(out["direction"], "rising")
+        self.assertEqual(out["slope_minutes_per_day"], 10.0)
+
+    def _trend_client(self):
+        try:
+            from fastapi.testclient import TestClient
+        except ImportError:
+            self.skipTest("TestClient unavailable (httpx not installed)")
+        return TestClient(backend_app.app)
+
+    def test_trend_requires_a_nonblank_service(self):
+        client = self._trend_client()
+        self.assertEqual(client.get("/api/stops/54621/trend").status_code, 422)
+        self.assertEqual(client.get("/api/stops/54621/trend?service=").status_code, 422)
+        self.assertEqual(client.get("/api/stops/54621/trend?service=%20").status_code, 422)
+        self.assertEqual(client.get("/api/stops/54621/trend?service=71").status_code, 200)
 
     def _history_client(self):
         try:

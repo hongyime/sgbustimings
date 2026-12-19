@@ -40,6 +40,11 @@ _remote_cache: dict[str, tuple[float, bytes]] = {}
 # shortcut: TTL-only invalidation for cached history; 5 min staleness is fine for the chart.
 HISTORY_CACHE_TTL = 300
 EXPLORER_CACHE_TTL = 300
+TREND_DAYS = 7
+TREND_LEAD_MIN_MINUTES = 0.0
+TREND_LEAD_MAX_MINUTES = 180.0
+TREND_DIRECTION_MIN_SAMPLES = 20
+TREND_DIRECTION_MIN_BUCKETS = 2
 EXPLORER_DAYS = (7, 30, 90, 365)
 PLANNING_BOUNDARY_VINTAGE = (
     "URA Master Plan 2025 planning areas (Dec 2025 data), data.gov.sg d_2cc750190544007400b2cfd5d7f53209, retrieved 2026-12-19"
@@ -614,6 +619,154 @@ def history(
         except Exception as exc:
             logger.warning("redis history set failed key=%s err=%s", cache_key, type(exc).__name__)
     return result
+
+
+def _now_utc() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def _as_utc(value: datetime) -> datetime:
+    return value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value.astimezone(timezone.utc)
+
+
+def trend_buckets(now: datetime, arrival_rows: list, hourly_rows: list) -> list[dict]:
+    """7 UTC day buckets, oldest first; sample-weighted recorded ETA lead per day."""
+    today = _as_utc(now).date()
+    days = [today - timedelta(days=offset) for offset in range(TREND_DAYS - 1, -1, -1)]
+    acc = {
+        day: {"samples": 0, "lead_sum": 0.0, "raw_samples": 0, "rollup_samples": 0}
+        for day in days
+    }
+    for snapshot_ts, eta in arrival_rows:
+        if not isinstance(snapshot_ts, datetime) or not isinstance(eta, datetime):
+            continue
+        lead = (eta - snapshot_ts).total_seconds() / 60.0
+        if not (TREND_LEAD_MIN_MINUTES <= lead <= TREND_LEAD_MAX_MINUTES):
+            continue
+        bucket = acc.get(_as_utc(snapshot_ts).date())
+        if bucket is not None:
+            bucket["samples"] += 1
+            bucket["raw_samples"] += 1
+            bucket["lead_sum"] += lead
+    for hour, samples, avg_lead in hourly_rows:
+        if not isinstance(hour, datetime) or samples is None or avg_lead is None:
+            continue
+        samples = int(samples)
+        avg_lead = float(avg_lead)
+        if samples <= 0 or not (TREND_LEAD_MIN_MINUTES <= avg_lead <= TREND_LEAD_MAX_MINUTES):
+            continue
+        bucket = acc.get(_as_utc(hour).date())
+        if bucket is not None:
+            bucket["samples"] += samples
+            bucket["rollup_samples"] += samples
+            bucket["lead_sum"] += avg_lead * samples
+    return [
+        {
+            "date": day.isoformat(),
+            "samples": acc[day]["samples"],
+            "raw_samples": acc[day]["raw_samples"],
+            "rollup_samples": acc[day]["rollup_samples"],
+            "weighted_avg_lead_minutes": (
+                round(acc[day]["lead_sum"] / acc[day]["samples"], 2)
+                if acc[day]["samples"] else None),
+        }
+        for day in days
+    ]
+
+
+def weighted_lead_slope(buckets: list[dict]) -> float | None:
+    """Samples-weighted least-squares slope of bucket average over day index."""
+    points = [
+        (index, b["weighted_avg_lead_minutes"], b["samples"])
+        for index, b in enumerate(buckets)
+        if b["samples"] and b["weighted_avg_lead_minutes"] is not None
+    ]
+    total = sum(weight for _, _, weight in points)
+    if total <= 0:
+        return None
+    mean_x = sum(x * weight for x, _, weight in points) / total
+    mean_y = sum(y * weight for _, y, weight in points) / total
+    denominator = sum(weight * (x - mean_x) ** 2 for x, _, weight in points)
+    if denominator == 0:
+        return None
+    return sum(
+        weight * (x - mean_x) * (y - mean_y) for x, y, weight in points
+    ) / denominator
+
+
+@app.get("/api/stops/{stop_id}/trend")
+def trend(stop_id: str, service: str = Query(..., min_length=1)) -> dict:
+    """DB-only 7-day predicted-wait trend for one stop+service; never falls back to git data."""
+    service = service.strip()
+    if not service:
+        raise HTTPException(status_code=422, detail="service must not be blank")
+    now = _now_utc()
+    window_start = datetime.combine(
+        now.date() - timedelta(days=TREND_DAYS - 1), datetime.min.time(), tzinfo=timezone.utc)
+    arrival_rows: list = []
+    hourly_rows: list = []
+    source = "unavailable"
+    conn = db_conn()
+    if conn is not None:
+        try:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT snapshot_ts, eta FROM arrivals "
+                    "WHERE stop_id = %s AND service_no = %s AND snapshot_ts >= %s",
+                    (stop_id, service, window_start),
+                )
+                arrival_rows = cur.fetchall()
+                cur.execute(
+                    "SELECT hour, samples, avg_lead_minutes FROM hourly_stats "
+                    "WHERE stop_id = %s AND service_no = %s AND hour >= %s",
+                    (stop_id, service, window_start),
+                )
+                hourly_rows = cur.fetchall()
+            source = "db"
+        finally:
+            conn.close()
+    buckets = trend_buckets(now, arrival_rows, hourly_rows)
+    samples = sum(b["samples"] for b in buckets)
+    bucket_count = sum(1 for b in buckets if b["samples"])
+    slope = weighted_lead_slope(buckets)
+    gated = (
+        samples >= TREND_DIRECTION_MIN_SAMPLES
+        and bucket_count >= TREND_DIRECTION_MIN_BUCKETS
+        and slope is not None
+    )
+    slope_value = round(slope, 3) if gated else None
+    direction = None
+    if slope_value is not None:
+        direction = "rising" if slope_value > 0 else "falling" if slope_value < 0 else "flat"
+    return {
+        "source": source,
+        "stop_id": stop_id,
+        "service": service,
+        "window_days": TREND_DAYS,
+        "window_start": window_start.isoformat(),
+        "bucket": "UTC day",
+        "lead_bounds_minutes": [int(TREND_LEAD_MIN_MINUTES), int(TREND_LEAD_MAX_MINUTES)],
+        "direction_gate": {
+            "min_samples": TREND_DIRECTION_MIN_SAMPLES,
+            "min_buckets": TREND_DIRECTION_MIN_BUCKETS,
+        },
+        "samples": samples,
+        "raw_samples": sum(b["raw_samples"] for b in buckets),
+        "rollup_samples": sum(b["rollup_samples"] for b in buckets),
+        "bucket_count": bucket_count,
+        "slope_minutes_per_day": slope_value,
+        "direction": direction,
+        "insufficient_data": direction is None,
+        "methodology": (
+            "Weighted average recorded ETA lead per UTC day over 7 days for one stop and "
+            "service, from raw arrivals rows (lead 0-180 min) and hourly_stats averages "
+            "weighted by their sample count; raw and rollup sample counts are reported "
+            "separately per bucket. "
+            "It describes the recorded prediction, not actual arrivals, wait reliability or "
+            "vehicle location."
+        ),
+        "buckets": buckets,
+    }
 
 
 @app.get("/api/explorer/boundary")

@@ -120,6 +120,17 @@ class CollectorDbIntegrationTests(unittest.TestCase):
         stops_body = client.get("/api/stops").json()
         stop_54621 = [s for s in stops_body["stops"] if s["stopId"] == "54621"][0]
         self.assertAlmostEqual(stop_54621["lat"], 1.3659)
+        trend = client.get("/api/stops/54621/trend", params={"service": "71"}).json()
+        self.assertEqual((trend["source"], trend["service"]), ("db", "71"))
+        self.assertEqual(
+            (trend["samples"], trend["raw_samples"], trend["rollup_samples"]), (3, 1, 2))
+        self.assertTrue(trend["insufficient_data"])
+        self.assertIsNone(trend["direction"])
+        trend_by_day = {b["date"]: b for b in trend["buckets"]}
+        self.assertEqual(trend_by_day[now.date().isoformat()]["weighted_avg_lead_minutes"], 8.0)
+        self.assertEqual(trend_by_day[old_hour.date().isoformat()]["rollup_samples"], 2)
+        other_service = client.get("/api/stops/54621/trend", params={"service": "10"}).json()
+        self.assertEqual(other_service["samples"], 0)
 
 
 if __name__ == "__main__":

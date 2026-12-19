@@ -144,6 +144,27 @@ class FrontendMarkupTests(unittest.TestCase):
         self.assertIn("updateAccessCircle();", HTML)
         self.assertIn("clearAccessCircle();", HTML)
 
+    def test_predicted_wait_trend_is_service_scoped_and_table_first(self):
+        self.assertIn("/api/stops/${stopId}/trend?service=${encodeURIComponent(service)}", HTML)
+        for hook in ("trendHeading", "trendHint", "trendTable", "trendBody"):
+            self.assertIn(f'id="{hook}"', HTML)
+        self.assertIn("Predicted wait trend", HTML)
+        self.assertIn("Select a service to see its 7-day predicted wait trend.", HTML)
+        self.assertIn("Weighted average recorded ETA lead per UTC day", HTML)
+        self.assertIn("recorded predictions only, not actual arrivals or reliability", HTML)
+        self.assertIn("Rollup samples are hourly averages only", HTML)
+        for column in ("Raw rows", "Rollup samples", "Weighted avg lead (min)"):
+            self.assertIn(f">{column}</th>", HTML)
+        self.assertIn("resetTrend();", HTML)
+        self.assertIn("selectService(stopId, services[0])", HTML)
+        arrivals_fn = HTML[HTML.index("async function loadArrivals"):HTML.index("let trendToken")]
+        self.assertIn("resetTrend();", arrivals_fn)
+        self.assertNotIn("loadTrend(", arrivals_fn)
+        trend_fn = HTML[HTML.index("async function loadTrend"):HTML.index("async function loadChart")]
+        self.assertIn("trendToken", trend_fn)
+        self.assertNotIn("canvas", trend_fn)
+        self.assertIn('if (action === "trend" && currentStopId && trendService)', HTML)
+
     def test_no_new_map_stack_or_pwa(self):
         lowered = HTML.lower()
         for token in ("maplibre", "deck.gl", "pmtiles", 'rel="manifest"', "serviceworker"):

@@ -107,6 +107,66 @@ When no snapshot exists it shows "no recorded snapshot" with the source, never a
 timestamp. Countdown badges remain derived from the recorded ETA and the capture time. There
 is no vehicle map, vehicle marker or position API; the stop map shows stops only.
 
+### C1 - Predicted wait trend (DB-only, 7 UTC days)
+
+`GET /api/stops/{stop_id}/trend?service=<service_no>` summarizes the recorded ETA lead for
+one **stop + service** over the last 7 UTC calendar days (today included, oldest first).
+`service` is required and must be non-blank; missing or blank returns HTTP 422. The response
+echoes the requested `service`, and both source queries filter on `service_no`, so services
+are never blended. It is **DB-only**: it reads `arrivals` and `hourly_stats` from Postgres
+through the existing `(stop_id, service_no, snapshot_ts)` / `(stop_id, service_no, hour)`
+indexes and never falls back to git rollups, `latest.json` or Redis. Without a database it
+returns `source = "unavailable"`, `insufficient_data = true`, seven empty buckets and
+`direction = null`.
+
+- Lead = `eta - snapshot_ts` in minutes. Raw `arrivals` rows with a lead outside
+  **0..180** are excluded; `hourly_stats` rows are included only when their
+  `avg_lead_minutes` is inside the same bounds, weighted by `samples`.
+- Each UTC day bucket is the sample-weighted average of its included rows
+  (`sum(avg * samples) / sum(samples)`), rounded to 2 decimals, or `null` when empty.
+- Coverage is auditable: every bucket and the response totals carry `raw_samples`
+  (individual `arrivals` rows) and `rollup_samples` (samples behind `hourly_stats`
+  averages) alongside the single combined weighted average. Rollups cannot expose
+  percentile or per-sample variation, and this split makes that loss visible.
+- Direction gate: a direction is reported only with **at least 20 samples across at
+  least 2 non-empty buckets**. The slope is the samples-weighted least-squares slope
+  of bucket average over day index; `rising` / `falling` / `flat` follow its sign, and
+  `slope_minutes_per_day` is `null` when the gate fails.
+- This is recorded prediction data only. It is **not** actual arrivals, wait
+  reliability, service frequency or vehicle location, and the UI must say so.
+
+API contract:
+
+```json
+{
+  "source": "db | unavailable",
+  "stop_id": "54621",
+  "service": "71",
+  "window_days": 7,
+  "window_start": "<UTC ISO timestamp>",
+  "bucket": "UTC day",
+  "lead_bounds_minutes": [0, 180],
+  "direction_gate": {"min_samples": 20, "min_buckets": 2},
+  "samples": 0,
+  "raw_samples": 0,
+  "rollup_samples": 0,
+  "bucket_count": 0,
+  "slope_minutes_per_day": null,
+  "direction": "rising | falling | flat | null",
+  "insufficient_data": true,
+  "methodology": "<recorded-ETA-lead text with the not-actual-arrivals/reliability clause>",
+  "buckets": [{"date": "YYYY-MM-DD", "samples": 0, "raw_samples": 0,
+               "rollup_samples": 0, "weighted_avg_lead_minutes": null}]
+}
+```
+
+UI: a table-first "Predicted wait trend" block inside the Recorded ETA state panel with
+one row per UTC day (day, samples, weighted average lead), a direction or
+insufficient-data line, and a caption carrying the disclaimer. No trend chart, and no
+copy claiming actual arrivals, wait reliability, on-time performance or vehicle location.
+A failed request shows an error with retry. The block resets to "select a service" when the
+stop changes or no service is available, and it fetches only after a service is selected.
+
 ### Lens A - planning-area + population (resolved: name-joined, dual-vintage)
 
 - Geometry: existing MP2025 planning areas (`data/planning_areas.geojson`, URA Master Plan 2025,

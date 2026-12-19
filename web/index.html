@@ -25,7 +25,7 @@
   .sr-only { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }
   .explorer-layout { display:grid; gap:var(--space-3); margin-top:var(--space-3); } .explorer-map { height:420px; } .area-detail { border:1px solid var(--line); border-radius:var(--radius-sm); padding:var(--space-3); background:var(--surface-raised); } .area-detail h3 { margin:0; font-size:1rem; } .area-detail dl { display:grid; grid-template-columns:auto 1fr; gap:.25rem .8rem; margin:var(--space-2) 0; font-size:.9rem; } .area-detail dt { color:var(--muted); font-weight:700; } .area-detail dd { margin:0; font-variant-numeric:tabular-nums; } .area-detail details { margin-top:var(--space-2); font-size:.84rem; color:var(--muted); }
   .legend { display:flex; flex-wrap:wrap; gap:var(--space-2) var(--space-3); align-items:center; margin-top:var(--space-2); color:var(--muted); font-size:.84rem; } .legend .swatch { display:inline-flex; align-items:center; gap:.35rem; } .legend .swatch i { width:1.1rem; height:.9rem; border-radius:2px; border:1px solid var(--line); display:inline-block; }
-  .area-browse { margin-top:var(--space-3); } .area-browse summary { cursor:pointer; font-weight:700; } .area-browse table { margin-top:var(--space-2); font-size:.88rem; } .area-browse th { position:sticky; top:0; background:var(--surface); } .area-browse button { padding:.05rem .2rem; border:0; min-height:auto; background:none; color:var(--teal-strong); font-weight:700; text-decoration:underline; } .vintage-tag { color:var(--muted); font-size:.72rem; font-weight:400; } .table-scroll { overflow-x:auto; }
+  .area-browse { margin-top:var(--space-3); } .area-browse summary { cursor:pointer; font-weight:700; } .area-browse table { margin-top:var(--space-2); font-size:.88rem; } .area-browse th { position:sticky; top:0; background:var(--surface); } .area-browse button { padding:.05rem .2rem; border:0; min-height:auto; background:none; color:var(--teal-strong); font-weight:700; text-decoration:underline; } .vintage-tag { color:var(--muted); font-size:.72rem; font-weight:400; } .table-scroll { overflow-x:auto; } .trend-block { margin-top:var(--space-4); } .trend-block h3 { margin:0; font-size:1rem; } .trend-block caption { caption-side:top; padding-bottom:var(--space-1); color:var(--muted); font-size:.8rem; text-align:left; }
   @media (min-width:60rem) { .explorer-layout { grid-template-columns:minmax(0,1.6fr) minmax(18rem,1fr); align-items:start; } }
   @media (max-width:40rem) { .masthead,main { padding:var(--space-3); } .section-nav { padding-inline:var(--space-3); } .panel-inner { padding:var(--space-3); } .control-row { grid-template-columns:1fr; } th,td { padding:.45rem; } .explorer-map { height:300px; } }
 </style>
@@ -40,7 +40,7 @@
   <section class="panel" aria-label="Network status"><div class="panel-inner"><div class="stats" id="stats" role="status" aria-live="polite">Loading network status…</div></div></section>
   <section class="panel" id="explorer" aria-labelledby="explorer-heading"><div class="panel-inner"><div class="section-heading"><span class="section-index">01</span><h2 id="explorer-heading">Service diversity explorer</h2></div><div class="control-row"><label class="control">Lookback<select id="explorerDays" name="days"><option value="7">Last 7 days</option><option value="30" selected>Last 30 days</option><option value="90">Last 90 days</option><option value="365">Last 365 days</option></select></label><button type="button" id="legendToggle" aria-expanded="false" aria-controls="explorerLegend">Legend</button></div><div class="status-line" id="explorerHint" role="status" aria-live="polite">Loading service diversity…</div><p class="hint" id="populationNote">Population comparison loads with the explorer.</p><p class="hint" id="proxyNote"><strong>400 m straight-line stop-access proxy</strong> - straight-line stop proximity only, not walking distance, network distance, catchment population, service frequency or vehicle location. Neighbours are other registry stops within 400 m by haversine distance; share is over stops with coordinates; median nearest-stop distance is null when no stop in the area has a measurable nearest stop.</p><div class="explorer-layout"><section id="explorerMap" class="map explorer-map" aria-label="Planning area service diversity map"></section><aside id="areaDetail" class="area-detail" aria-labelledby="areaDetailHeading" hidden><h3 id="areaDetailHeading" tabindex="-1">Planning area</h3><dl id="areaDetailBody"></dl><details><summary>Methodology &amp; confidence</summary><p id="areaMethodology"></p></details></aside></div><div id="explorerLegend" class="legend" role="group" hidden aria-label="Service diversity legend"></div><details class="area-browse"><summary>Browse all planning areas as a list</summary><div class="table-scroll"><table><caption class="sr-only">Planning areas with service diversity for the selected lookback, plus population (GHS2025/MP2019 on URA MP2019 area names) and stops per 10k compared against URA MP2025 geometry, and the 400 m straight-line stop-access proxy (straight-line stop proximity, not walking distance or catchment)</caption><thead><tr><th scope="col">Area</th><th scope="col">Services</th><th scope="col">Stops</th><th scope="col">Population (GHS2025/MP2019)</th><th scope="col">Stops per 10k</th><th scope="col">Stops with neighbour ≤400 m (share)</th><th scope="col">Median nearest stop (m)</th><th scope="col">Confidence</th></tr></thead><tbody id="areaList"></tbody></table></div></details></div></section>
   <section class="panel" id="finder" aria-labelledby="finder-heading"><div class="panel-inner"><div class="section-heading"><span class="section-index">02</span><h2 id="finder-heading">Find a bus stop</h2></div><div class="control-row"><label class="control">Bus stop<select id="stopSelect" name="stop" disabled><option value="">Loading stops…</option></select></label><label class="control">Filter stops<input id="stopFilter" name="stop-filter" type="search" autocomplete="off" placeholder="Stop code or name" ></label></div><div class="status-line" id="sourceHint" role="status" aria-live="polite">Loading stop directory…</div></div></section>
-  <section class="panel" id="arrivals-panel" aria-labelledby="arrivals-heading"><div class="panel-inner"><div class="section-heading"><span class="section-index">03</span><h2 id="arrivals-heading">Recorded ETA state</h2></div><p class="hint" id="boardMeta"><strong>Recorded ETA state</strong> · <span id="boardSnapshot">No snapshot selected</span> · <span id="boardSource">Source: unavailable</span> · <strong>Prediction snapshot - not vehicle location.</strong></p><div id="arrivals" class="board" role="status" aria-live="polite">Choose a stop to see its recorded ETA state.</div><div class="service-row" id="serviceRow" role="group" aria-label="Choose a service for history"></div></div></section>
+  <section class="panel" id="arrivals-panel" aria-labelledby="arrivals-heading"><div class="panel-inner"><div class="section-heading"><span class="section-index">03</span><h2 id="arrivals-heading">Recorded ETA state</h2></div><p class="hint" id="boardMeta"><strong>Recorded ETA state</strong> · <span id="boardSnapshot">No snapshot selected</span> · <span id="boardSource">Source: unavailable</span> · <strong>Prediction snapshot - not vehicle location.</strong></p><div id="arrivals" class="board" role="status" aria-live="polite">Choose a stop to see its recorded ETA state.</div><div class="trend-block"><h3 id="trendHeading">Predicted wait trend</h3><p class="hint" id="trendHint" role="status" aria-live="polite">Select a stop to see its recorded ETA lead over the last 7 UTC days.</p><div class="table-scroll"><table id="trendTable" hidden><caption>Weighted average recorded ETA lead per UTC day - recorded predictions only, not actual arrivals or reliability. Rollup samples are hourly averages only (no percentile or per-sample detail).</caption><thead><tr><th scope="col">UTC day</th><th scope="col">Samples</th><th scope="col">Raw rows</th><th scope="col">Rollup samples</th><th scope="col">Weighted avg lead (min)</th></tr></thead><tbody id="trendBody"></tbody></table></div></div><div class="service-row" id="serviceRow" role="group" aria-label="Choose a service for history"></div></div></section>
   <section class="panel" id="network" aria-labelledby="network-heading"><div class="panel-inner"><div class="section-heading"><span class="section-index">04</span><h2 id="network-heading">Network map</h2></div><section id="map" class="map" aria-label="Bus stop network map"></section><div class="hint" id="mapHint" role="status" aria-live="polite">Stops are drawn on demand.</div><button type="button" id="showStopsMap" class="retry">Show all stops on map</button></div></section>
   <section class="panel" id="history" aria-labelledby="history-heading"><div class="panel-inner"><div class="section-heading"><span class="section-index">05</span><h2 id="history-heading">Next-bus countdown history</h2></div><div class="history-controls"><label class="control">History range<select id="rangeSelect" name="range"><option value="7" selected>Last 7 days</option><option value="30">Last 30 days</option><option value="90">Last 90 days</option><option value="365">Last 365 days</option></select></label></div><div class="hint" id="chartHint" role="status" aria-live="polite">Select a stop and service to plot predicted minutes to arrival.</div><canvas id="chart" width="900" height="220" role="img" aria-label="Next-bus countdown history chart">Your browser does not support the history chart.</canvas></div></section>
 </main>
@@ -80,14 +80,54 @@
     }
   }
   async function loadArrivals(stopId) {
-    currentStopId = stopId; activatePanel("arrivals-panel"); setBoardMeta(null, null, true); $("#arrivals").textContent = `Loading recorded ETA state for stop ${stopId}…`; $("#serviceRow").innerHTML = ""; updateAccessCircle();
+    currentStopId = stopId; activatePanel("arrivals-panel"); setBoardMeta(null, null, true); $("#arrivals").textContent = `Loading recorded ETA state for stop ${stopId}…`; $("#serviceRow").innerHTML = ""; updateAccessCircle(); resetTrend();
     let data; try { data = await fetchJson(`/api/stops/${stopId}/arrivals`); } catch (e) { clearAccessCircle(); setBoardMeta(null, null); $("#arrivals").innerHTML = requestError(`Could not load recorded ETA state for stop ${stopId}: ${e.message}.`, "arrivals"); return; }
     const byService = {}; for (const r of data.arrivals) (byService[r.service_no] ||= []).push(r); const services = Object.keys(byService).sort();
     if (!services.length) { setBoardMeta(null, data.source); $("#arrivals").textContent = "No recorded ETA state for this stop yet. Try another stop or check again shortly."; $("#chartHint").textContent = "Select a service when recorded ETA state is available to view history."; return; }
     setBoardMeta(data.arrivals[0].snapshot_ts, data.source);
-    $("#serviceRow").innerHTML = services.map((s) => `<button type="button" data-service="${esc(s)}" aria-pressed="false">${esc(s)}</button>`).join(""); document.querySelectorAll("#serviceRow button").forEach((b) => { b.onclick = () => loadChart(stopId, b.dataset.service, currentDays); });
+    $("#serviceRow").innerHTML = services.map((s) => `<button type="button" data-service="${esc(s)}" aria-pressed="false">${esc(s)}</button>`).join(""); document.querySelectorAll("#serviceRow button").forEach((b) => { b.onclick = () => selectService(stopId, b.dataset.service); });
     $("#arrivals").innerHTML = `<table><thead><tr><th>Service</th><th>Recorded ETAs</th><th>Vehicle type / load</th></tr></thead><tbody>${services.map((s) => { const rows = byService[s].sort((a, b) => a.seq - b.seq); const cells = rows.map((r) => `<span class="badge ${mins(r.eta) <= 3 ? "soon" : ""}">${mins(r.eta)} min · ${clock(r.eta)}</span>`).join(" "); const meta = rows.map((r) => `${esc(r.vehicle_type ?? "?")} / ${esc(r.load ?? "?")}`).join(" · "); return `<tr><td class="service">${esc(s)}</td><td>${cells}</td><td>${meta}</td></tr>`; }).join("")}</tbody></table><div class="hint">Countdown reflects the recorded snapshot above.</div>`;
-    await loadChart(stopId, services[0], currentDays);
+    selectService(stopId, services[0]);
+  }
+  let trendToken = 0, trendStopId = "", trendService = "";
+  function resetTrend() {
+    trendToken++;
+    trendStopId = ""; trendService = "";
+    $("#trendHint").classList.remove("is-error");
+    $("#trendHint").textContent = "Select a service to see its 7-day predicted wait trend.";
+    $("#trendTable").hidden = true;
+    $("#trendBody").innerHTML = "";
+  }
+  function selectService(stopId, service) {
+    loadChart(stopId, service, currentDays);
+    if (stopId === trendStopId && service === trendService) return;
+    loadTrend(stopId, service);
+  }
+  function trendSummary(data) {
+    if (data.source !== "db") return `Trend for service ${data.service} unavailable: the archive database is not configured. The recorded ETA state above is unaffected.`;
+    if (data.insufficient_data || !data.direction) return `Service ${data.service}: direction not reported - needs at least ${data.direction_gate.min_samples} samples across at least ${data.direction_gate.min_buckets} UTC days (have ${data.samples} samples in ${data.bucket_count} days).`;
+    return `Service ${data.service}: ${data.direction} (${data.slope_minutes_per_day} min/day). Recorded ETA lead only - not actual arrivals or reliability.`;
+  }
+  async function loadTrend(stopId, service) {
+    const token = ++trendToken;
+    trendStopId = stopId; trendService = service;
+    $("#trendHint").classList.remove("is-error");
+    $("#trendHint").textContent = `Loading 7-day predicted wait trend for stop ${stopId}, service ${service}…`;
+    $("#trendTable").hidden = true;
+    $("#trendBody").innerHTML = "";
+    let data;
+    try { data = await fetchJson(`/api/stops/${stopId}/trend?service=${encodeURIComponent(service)}`); }
+    catch (e) {
+      if (token !== trendToken) return;
+      $("#trendHint").classList.add("is-error");
+      $("#trendHint").textContent = `Could not load the predicted wait trend: ${e.message}.`;
+      $("#trendHint").insertAdjacentHTML("beforeend", ` ${retryButton("trend")}`);
+      return;
+    }
+    if (token !== trendToken) return;
+    $("#trendBody").innerHTML = data.buckets.map((b) => `<tr><td>${esc(b.date)}</td><td>${b.samples}</td><td>${b.raw_samples}</td><td>${b.rollup_samples}</td><td>${b.weighted_avg_lead_minutes == null ? "—" : b.weighted_avg_lead_minutes}</td></tr>`).join("");
+    $("#trendTable").hidden = false;
+    $("#trendHint").textContent = trendSummary(data);
   }
   async function loadChart(stopId, service, days = currentDays) {
     currentStopId = stopId; currentService = service; currentDays = Number(days) || 7; activatePanel("history"); document.querySelectorAll("#serviceRow button").forEach((b) => { const selected = b.dataset.service === service; b.classList.toggle("is-selected", selected); b.setAttribute("aria-pressed", String(selected)); }); setHint("#chartHint", `Loading ${currentDays}-day history for stop ${stopId}, service ${service}…`);
@@ -117,7 +157,7 @@
     const el = circle.getElement(); if (el) el.setAttribute("aria-hidden", "true");
     window._accessCircle = circle;
   }
-  document.addEventListener("click", (e) => { const action = e.target.dataset.retry; if (!action) return; if (action === "stats") loadStats(); if (action === "stops") loadStops(); if (action === "arrivals" && currentStopId) loadArrivals(currentStopId); if (action === "history" && currentStopId && currentService) loadChart(currentStopId, currentService, currentDays); if (action === "map" && allStops.length) drawMap(allStops); if (action === "explorer") initExplorer(); });
+  document.addEventListener("click", (e) => { const action = e.target.dataset.retry; if (!action) return; if (action === "stats") loadStats(); if (action === "stops") loadStops(); if (action === "arrivals" && currentStopId) loadArrivals(currentStopId); if (action === "history" && currentStopId && currentService) loadChart(currentStopId, currentService, currentDays); if (action === "trend" && currentStopId && trendService) loadTrend(currentStopId, trendService); if (action === "map" && allStops.length) drawMap(allStops); if (action === "explorer") initExplorer(); });
   const AREA_DAYS = [7, 30, 90, 365], DIV_STEPS = 5;
   const cssToken = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
   const pretty = (s) => String(s ?? "").toLowerCase().replace(/(^|\s)\w/g, (c) => c.toUpperCase());

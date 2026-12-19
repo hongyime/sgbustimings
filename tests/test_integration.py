@@ -131,6 +131,20 @@ class CollectorDbIntegrationTests(unittest.TestCase):
         self.assertEqual(trend_by_day[old_hour.date().isoformat()]["rollup_samples"], 2)
         other_service = client.get("/api/stops/54621/trend", params={"service": "10"}).json()
         self.assertEqual(other_service["samples"], 0)
+        freq = client.get("/api/stops/54621/frequency", params={"service": "71"}).json()
+        self.assertEqual((freq["source"], freq["service"]), ("db", "71"))
+        self.assertEqual((freq["samples"], freq["raw_samples"], freq["rollup_samples"]), (3, 1, 2))
+        self.assertFalse(freq["insufficient_data"])
+        self.assertEqual(len(freq["hours"]), 24)
+        same_hour = {h["utc_hour"]: h for h in freq["hours"]}[now.hour]
+        self.assertEqual(
+            (same_hour["samples"], same_hour["raw_samples"], same_hour["rollup_samples"]),
+            (3, 1, 2))
+        self.assertEqual(same_hour["active_utc_days"], 2)
+        self.assertEqual(same_hour["avg_prediction_states_per_active_day"], 1.5)
+        other_freq = client.get("/api/stops/54621/frequency", params={"service": "10"}).json()
+        self.assertEqual(other_freq["samples"], 0)
+        self.assertTrue(other_freq["insufficient_data"])
 
 
 if __name__ == "__main__":

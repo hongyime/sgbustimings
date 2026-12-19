@@ -165,6 +165,39 @@ class FrontendMarkupTests(unittest.TestCase):
         self.assertNotIn("canvas", trend_fn)
         self.assertIn('if (action === "trend" && currentStopId && trendService)', HTML)
 
+    def test_frequency_lab_is_hourly_prediction_availability_only(self):
+        self.assertIn(
+            "/api/stops/${stopId}/frequency?service=${encodeURIComponent(service)}", HTML)
+        for hook in ("frequencyHeading", "frequencyHint", "frequencyTable", "frequencyBody"):
+            self.assertIn(f'id="{hook}"', HTML)
+        self.assertIn("Recorded prediction availability by hour", HTML)
+        self.assertIn("in which UTC hours", HTML)
+        for column in ("UTC hour", "Samples", "Raw rows", "Rollup samples",
+                       "Active UTC days", "Avg prediction states/active day"):
+            self.assertIn(f">{column}</th>", HTML)
+        self.assertLess(HTML.index('id="trendHeading"'), HTML.index('id="frequencyHeading"'))
+        self.assertLess(HTML.index('id="frequencyHeading"'), HTML.index('id="serviceRow"'))
+        block = HTML[HTML.index('id="frequencyHeading"'):HTML.index('id="serviceRow"')]
+        self.assertIn("Recorded ETA prediction states per UTC hour", block)
+        self.assertIn("not actual buses, arrivals, frequency or headway", block)
+        self.assertIn("Rollup samples are hourly averages only", block)
+        self.assertNotIn("%", block)
+        self.assertNotIn("canvas", block)
+        for forbidden in ("buses per", "headway of", "average headway",
+                          "schedule adherence", "on-time", "reliability"):
+            self.assertNotIn(forbidden, block.lower())
+
+    def test_frequency_fetches_only_through_service_selection(self):
+        arrivals_fn = HTML[HTML.index("async function loadArrivals"):HTML.index("let trendToken")]
+        self.assertIn("resetFrequency();", arrivals_fn)
+        self.assertNotIn("loadFrequency(", arrivals_fn)
+        select_fn = HTML[HTML.index("function selectService"):HTML.index("function trendSummary")]
+        self.assertIn("loadFrequency(stopId, service)", select_fn)
+        frequency_fn = HTML[HTML.index("async function loadFrequency"):HTML.index("async function loadChart")]
+        self.assertIn("frequencyToken", frequency_fn)
+        self.assertNotIn("canvas", frequency_fn)
+        self.assertIn('if (action === "frequency" && currentStopId && frequencyService)', HTML)
+
     def test_no_new_map_stack_or_pwa(self):
         lowered = HTML.lower()
         for token in ("maplibre", "deck.gl", "pmtiles", 'rel="manifest"', "serviceworker"):

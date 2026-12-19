@@ -167,6 +167,66 @@ copy claiming actual arrivals, wait reliability, on-time performance or vehicle 
 A failed request shows an error with retry. The block resets to "select a service" when the
 stop changes or no service is available, and it fetches only after a service is selected.
 
+### C2 - Recorded prediction availability by hour (DB-only, 90 UTC days)
+
+`GET /api/stops/{stop_id}/frequency?service=<service_no>` answers only one question: **in
+which UTC hours has this service had recorded ETA prediction states at this stop?** It is
+never bus frequency, headway, an actual bus count or arrival count, reliability, schedule
+adherence or vehicle location, and it carries no buses-per-five-minutes estimate.
+`service` is required and must be non-blank; missing or blank returns HTTP 422. The response
+echoes the requested `service`, and both source queries filter on `service_no`, so services
+are never blended. It is **DB-only**: raw `arrivals` and `hourly_stats` are queried
+separately for one `(stop_id, service_no, time)` over a fixed **90-day UTC window** (a
+product window; hourly retention is deployment-configured, so no specific retention default
+is assumed) through the existing indexes, and it never falls back to git rollups,
+`latest.json` or Redis. Without a database it returns `source = "unavailable"`,
+`insufficient_data = true` and 24 zero/null UTC-hour rows.
+
+- Each sample is one recorded ETA prediction state - one of up to three ETA slots in a
+  snapshot - never a bus. The C1 lead filter applies unchanged: raw `arrivals` rows with
+  `eta - snapshot_ts` outside **0..180** minutes are excluded, and `hourly_stats` rows are
+  included only when their `avg_lead_minutes` is inside the same bounds, weighted by
+  `samples`.
+- 24 rows, UTC hours 00..23, each with `samples` (raw rows + hourly samples),
+  `raw_samples`, `rollup_samples`, `active_utc_days` (distinct UTC dates in that hour;
+  dates present in both raw and hourly data are counted once) and
+  `avg_prediction_states_per_active_day` (`samples / active_utc_days`, 2 decimals, or
+  `null` when the hour has no active days).
+- Raw rows are short-lived (~2 days) and `hourly_stats` replaces older raw data, so the
+  per-row raw/rollup split makes coverage visible. No observation denominator, percentage,
+  missing state, bus, headway or arrival is invented.
+
+API contract:
+
+```json
+{
+  "source": "db | unavailable",
+  "stop_id": "54621",
+  "service": "71",
+  "window_days": 90,
+  "window_start": "<UTC ISO timestamp>",
+  "bucket": "UTC hour",
+  "lead_bounds_minutes": [0, 180],
+  "samples": 0,
+  "raw_samples": 0,
+  "rollup_samples": 0,
+  "hour_count": 0,
+  "insufficient_data": true,
+  "methodology": "<recorded-prediction-state availability text with the not-actual-buses/arrivals/frequency/headway clause>",
+  "hours": [{"utc_hour": 0, "samples": 0, "raw_samples": 0, "rollup_samples": 0,
+             "active_utc_days": 0, "avg_prediction_states_per_active_day": null}]
+}
+```
+
+UI: a compact table block titled exactly **"Recorded prediction availability by hour"**
+inside the Recorded ETA state panel, after the trend block and before the service buttons.
+Columns: UTC hour, Samples, Raw rows, Rollup samples, Active UTC days, Avg prediction
+states/active day. The caption and hint state that these are recorded ETA prediction states
+and not actual buses, arrivals, frequency or headway. No chart; the existing horizontal
+scroll handles mobile. The block resets on stop change, fetches only after a service is
+selected through the same service selection, and keeps the stale-token and retry patterns.
+A failed request shows an error with retry.
+
 ### Lens A - planning-area + population (resolved: name-joined, dual-vintage)
 
 - Geometry: existing MP2025 planning areas (`data/planning_areas.geojson`, URA Master Plan 2025,

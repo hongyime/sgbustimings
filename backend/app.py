@@ -45,6 +45,8 @@ TREND_LEAD_MIN_MINUTES = 0.0
 TREND_LEAD_MAX_MINUTES = 180.0
 TREND_DIRECTION_MIN_SAMPLES = 20
 TREND_DIRECTION_MIN_BUCKETS = 2
+# Product window for recorded-prediction availability; hourly retention is deployment-configured.
+FREQUENCY_DAYS = 90
 EXPLORER_DAYS = (7, 30, 90, 365)
 PLANNING_BOUNDARY_VINTAGE = (
     "URA Master Plan 2025 planning areas (Dec 2025 data), data.gov.sg d_2cc750190544007400b2cfd5d7f53209, retrieved 2026-12-19"
@@ -766,6 +768,108 @@ def trend(stop_id: str, service: str = Query(..., min_length=1)) -> dict:
             "vehicle location."
         ),
         "buckets": buckets,
+    }
+
+
+def frequency_hours(arrival_rows: list, hourly_rows: list) -> list[dict]:
+    """24 UTC-hour buckets of recorded ETA prediction states; a state is not a bus."""
+    acc = {
+        hour: {"samples": 0, "raw_samples": 0, "rollup_samples": 0, "days": set()}
+        for hour in range(24)
+    }
+    for snapshot_ts, eta in arrival_rows:
+        if not isinstance(snapshot_ts, datetime) or not isinstance(eta, datetime):
+            continue
+        lead = (eta - snapshot_ts).total_seconds() / 60.0
+        if not (TREND_LEAD_MIN_MINUTES <= lead <= TREND_LEAD_MAX_MINUTES):
+            continue
+        ts = _as_utc(snapshot_ts)
+        bucket = acc[ts.hour]
+        bucket["samples"] += 1
+        bucket["raw_samples"] += 1
+        bucket["days"].add(ts.date())
+    for hour, samples, avg_lead in hourly_rows:
+        if not isinstance(hour, datetime) or samples is None or avg_lead is None:
+            continue
+        samples = int(samples)
+        avg_lead = float(avg_lead)
+        if samples <= 0 or not (TREND_LEAD_MIN_MINUTES <= avg_lead <= TREND_LEAD_MAX_MINUTES):
+            continue
+        ts = _as_utc(hour)
+        bucket = acc[ts.hour]
+        bucket["samples"] += samples
+        bucket["rollup_samples"] += samples
+        bucket["days"].add(ts.date())
+    return [
+        {
+            "utc_hour": hour,
+            "samples": acc[hour]["samples"],
+            "raw_samples": acc[hour]["raw_samples"],
+            "rollup_samples": acc[hour]["rollup_samples"],
+            "active_utc_days": len(acc[hour]["days"]),
+            "avg_prediction_states_per_active_day": (
+                round(acc[hour]["samples"] / len(acc[hour]["days"]), 2)
+                if acc[hour]["days"] else None),
+        }
+        for hour in range(24)
+    ]
+
+
+@app.get("/api/stops/{stop_id}/frequency")
+def frequency(stop_id: str, service: str = Query(..., min_length=1)) -> dict:
+    """DB-only 90-day recorded-prediction availability per UTC hour for one stop+service."""
+    service = service.strip()
+    if not service:
+        raise HTTPException(status_code=422, detail="service must not be blank")
+    now = _now_utc()
+    window_start = now - timedelta(days=FREQUENCY_DAYS)
+    arrival_rows: list = []
+    hourly_rows: list = []
+    source = "unavailable"
+    conn = db_conn()
+    if conn is not None:
+        try:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT snapshot_ts, eta FROM arrivals "
+                    "WHERE stop_id = %s AND service_no = %s AND snapshot_ts >= %s",
+                    (stop_id, service, window_start),
+                )
+                arrival_rows = cur.fetchall()
+                cur.execute(
+                    "SELECT hour, samples, avg_lead_minutes FROM hourly_stats "
+                    "WHERE stop_id = %s AND service_no = %s AND hour >= %s",
+                    (stop_id, service, window_start),
+                )
+                hourly_rows = cur.fetchall()
+            source = "db"
+        finally:
+            conn.close()
+    hours = frequency_hours(arrival_rows, hourly_rows)
+    samples = sum(h["samples"] for h in hours)
+    return {
+        "source": source,
+        "stop_id": stop_id,
+        "service": service,
+        "window_days": FREQUENCY_DAYS,
+        "window_start": window_start.isoformat(),
+        "bucket": "UTC hour",
+        "lead_bounds_minutes": [int(TREND_LEAD_MIN_MINUTES), int(TREND_LEAD_MAX_MINUTES)],
+        "samples": samples,
+        "raw_samples": sum(h["raw_samples"] for h in hours),
+        "rollup_samples": sum(h["rollup_samples"] for h in hours),
+        "hour_count": sum(1 for h in hours if h["samples"]),
+        "insufficient_data": samples == 0,
+        "methodology": (
+            "Recorded ETA prediction states per UTC hour over a fixed 90-day window for one "
+            "stop and service, from raw arrivals rows (lead 0-180 min) and hourly_stats "
+            "averages weighted by their sample count; raw and rollup sample counts are "
+            "reported separately per hour and active UTC days dedupe overlapping raw and "
+            "hourly dates. Each sample is one of up to three ETA slots - a prediction state, "
+            "not a bus. It does not measure bus frequency, headway, actual buses or arrivals, "
+            "reliability, schedule adherence or vehicle location."
+        ),
+        "hours": hours,
     }
 
 

@@ -453,6 +453,86 @@ class BackendFallbackTests(unittest.TestCase):
         self.assertEqual(client.get("/api/stops/54621/trend?service=%20").status_code, 422)
         self.assertEqual(client.get("/api/stops/54621/trend?service=71").status_code, 200)
 
+    def test_frequency_no_db_is_explicit_and_never_uses_live_data(self):
+        self._fix_now()
+        calls = []
+        backend_app.remote_latest_rows = lambda: calls.append("remote") or [make_row()]
+        backend_app.latest_rows = lambda: calls.append("local") or [make_row()]
+        out = backend_app.frequency("54621", "71")
+        self.assertEqual(calls, [])
+        self.assertEqual(out["source"], "unavailable")
+        self.assertEqual(out["service"], "71")
+        self.assertTrue(out["insufficient_data"])
+        self.assertEqual((out["samples"], out["raw_samples"], out["rollup_samples"]), (0, 0, 0))
+        self.assertEqual(out["bucket"], "UTC hour")
+        self.assertEqual(out["lead_bounds_minutes"], [0, 180])
+        self.assertEqual([h["utc_hour"] for h in out["hours"]], list(range(24)))
+        self.assertTrue(all(
+            h["samples"] == 0 and h["raw_samples"] == 0 and h["rollup_samples"] == 0
+            and h["active_utc_days"] == 0
+            and h["avg_prediction_states_per_active_day"] is None for h in out["hours"]))
+
+    def test_frequency_rows_are_24_utc_hours_in_a_90_day_window(self):
+        self._fix_now()
+        out = backend_app.frequency("54621", "71")
+        self.assertEqual([h["utc_hour"] for h in out["hours"]], list(range(24)))
+        self.assertEqual(out["window_days"], 90)
+        self.assertEqual(out["window_start"], (FIXED_NOW - timedelta(days=90)).isoformat())
+
+    def test_frequency_filters_leads_counts_coverage_and_dedupes_active_days(self):
+        self._fix_now()
+        base = datetime(2026, 12, 18, 7, 30, tzinfo=timezone.utc)
+        arrivals = [
+            (base, base + timedelta(minutes=10)),
+            (base + timedelta(minutes=5), base + timedelta(minutes=25)),
+            (base, base - timedelta(minutes=5)),
+            (base, base + timedelta(minutes=181)),
+            (datetime(2026, 12, 19, 7, 5, tzinfo=timezone.utc),
+             datetime(2026, 12, 19, 7, 15, tzinfo=timezone.utc)),
+        ]
+        sgt_hour = datetime(2026, 12, 18, 15, 0, tzinfo=timezone(timedelta(hours=8)))
+        hourly = [(sgt_hour, 4, 30.0), (sgt_hour, 2, 200.0)]
+        backend_app.db_conn = lambda: _ServiceConn({"71": arrivals}, {"71": hourly})
+        out = backend_app.frequency("54621", "71")
+        self.assertEqual(out["source"], "db")
+        hour7 = out["hours"][7]
+        self.assertEqual(
+            (hour7["samples"], hour7["raw_samples"], hour7["rollup_samples"]), (7, 3, 4))
+        self.assertEqual(hour7["active_utc_days"], 2)
+        self.assertEqual(hour7["avg_prediction_states_per_active_day"], 3.5)
+        self.assertEqual(out["hours"][0]["samples"], 0)
+        self.assertIsNone(out["hours"][0]["avg_prediction_states_per_active_day"])
+        self.assertEqual(out["hour_count"], 1)
+        self.assertFalse(out["insufficient_data"])
+        self.assertEqual((out["samples"], out["raw_samples"], out["rollup_samples"]), (7, 3, 4))
+
+    def test_frequency_never_mixes_services(self):
+        self._fix_now()
+        arrivals = {"71": self._lead_rows(FIXED_NOW, 10),
+                    "10": self._lead_rows(FIXED_NOW, 100, count=3)}
+        hourly = {"71": [(FIXED_NOW.replace(hour=8), 2, 40.0)],
+                  "10": [(FIXED_NOW.replace(hour=8), 8, 120.0)]}
+        conn = _ServiceConn(arrivals, hourly)
+        backend_app.db_conn = lambda: conn
+        out = backend_app.frequency("54621", "71")
+        self.assertEqual(out["service"], "71")
+        self.assertEqual((out["samples"], out["raw_samples"], out["rollup_samples"]), (3, 1, 2))
+        self.assertEqual(out["hours"][8]["active_utc_days"], 1)
+        self.assertEqual(out["hours"][8]["avg_prediction_states_per_active_day"], 3.0)
+        for sql, params in conn.calls:
+            self.assertIn("service_no = %s", sql)
+            self.assertEqual(params[:2], ("54621", "71"))
+            self.assertEqual(params[2], FIXED_NOW - timedelta(days=90))
+        other = backend_app.frequency("54621", "10")
+        self.assertEqual(other["samples"], 11)
+
+    def test_frequency_requires_a_nonblank_service(self):
+        client = self._trend_client()
+        self.assertEqual(client.get("/api/stops/54621/frequency").status_code, 422)
+        self.assertEqual(client.get("/api/stops/54621/frequency?service=").status_code, 422)
+        self.assertEqual(client.get("/api/stops/54621/frequency?service=%20").status_code, 422)
+        self.assertEqual(client.get("/api/stops/54621/frequency?service=71").status_code, 200)
+
     def _history_client(self):
         try:
             from fastapi.testclient import TestClient

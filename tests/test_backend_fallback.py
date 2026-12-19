@@ -73,6 +73,34 @@ class _CorruptRedis:
         pass
 
 
+class _RowsCursor:
+    def __init__(self, rows_per_call):
+        self.rows_per_call = list(rows_per_call)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def execute(self, sql, params=None):
+        pass
+
+    def fetchall(self):
+        return self.rows_per_call.pop(0) if self.rows_per_call else []
+
+
+class _RowsConn:
+    def __init__(self, rows_per_call):
+        self.cursor_obj = _RowsCursor(rows_per_call)
+
+    def cursor(self):
+        return self.cursor_obj
+
+    def close(self):
+        pass
+
+
 class _MemoryRedis:
     def __init__(self):
         self.store = {}
@@ -96,7 +124,7 @@ class BackendFallbackTests(unittest.TestCase):
     def setUp(self):
         self._orig = {name: getattr(backend_app, name)
                       for name in ("db_conn", "redis_client", "remote_latest_rows",
-                                   "latest_rows", "fetch_remote")}
+                                   "latest_rows", "fetch_remote", "stop_area_map")}
         self.addCleanup(self._restore)
         backend_app.db_conn = lambda: None
         backend_app.redis_client = lambda: None
@@ -185,6 +213,64 @@ class BackendFallbackTests(unittest.TestCase):
         out = backend_app.arrivals("54621")
         self.assertEqual(out["source"], "git-data")
         self.assertEqual(len(out["arrivals"]), 1)
+
+    def test_explorer_no_db_is_explicit_and_never_uses_live_data(self):
+        backend_app.stop_area_map = lambda: {}
+        backend_app.remote_latest_rows = lambda: [make_row()]
+        backend_app.latest_rows = lambda: [make_row()]
+        out = backend_app.explorer(7)
+        self.assertEqual(out["source"], "unavailable")
+        self.assertTrue(out["insufficient_data"])
+        self.assertEqual(len(out["areas"]), len(backend_app.planning_areas()))
+        self.assertTrue(all(a["distinct_services"] == 0 and a["confidence"] == "none"
+                            for a in out["areas"]))
+
+    def test_explorer_counts_distinct_services_per_area(self):
+        codes = [a["code"] for a in backend_app.planning_areas()[:2]]
+        backend_app.stop_area_map = lambda: {"S1": codes[0], "S2": codes[0], "S3": codes[1]}
+        ts = datetime.fromisoformat
+        backend_app.db_conn = lambda: _RowsConn([
+            [("S1", "71", ts("2026-12-01T00:00:00+00:00"), ts("2026-12-02T00:00:00+00:00")),
+             ("S2", "71", ts("2026-12-01T06:00:00+00:00"), ts("2026-12-03T00:00:00+00:00")),
+             ("S2", "262", ts("2026-12-02T00:00:00+00:00"), ts("2026-12-02T08:00:00+00:00")),
+             ("S3", "10", ts("2026-12-05T00:00:00+00:00"), ts("2026-12-05T01:00:00+00:00")),
+             ("S4", "99", ts("2026-12-05T00:00:00+00:00"), ts("2026-12-05T01:00:00+00:00"))],
+            [],
+        ])
+        out = backend_app.explorer(30)
+        self.assertEqual(out["source"], "db")
+        by = {a["code"]: a for a in out["areas"]}
+        self.assertEqual(by[codes[0]]["distinct_services"], 2)
+        self.assertEqual(by[codes[0]]["observed_stops"], 2)
+        self.assertEqual(by[codes[0]]["first_observation"], "2026-12-01T00:00:00+00:00")
+        self.assertEqual(by[codes[0]]["last_observation"], "2026-12-03T00:00:00+00:00")
+        self.assertIn(by[codes[0]]["confidence"], ("high", "medium"))
+        self.assertEqual(by[codes[1]]["distinct_services"], 1)
+        self.assertEqual(out["excluded_service_rows"], 1)
+        empty = [a for a in out["areas"] if a["code"] not in codes[:2]]
+        self.assertEqual(empty[0]["confidence"], "none")
+
+    def test_explorer_second_call_served_from_redis(self):
+        calls = []
+        ts = datetime.fromisoformat("2026-12-01T00:00:00+00:00")
+
+        def fake_db():
+            calls.append(1)
+            return _RowsConn([[("S1", "71", ts, ts)], []])
+
+        backend_app.stop_area_map = lambda: {"S1": backend_app.planning_areas()[0]["code"]}
+        backend_app.db_conn = fake_db
+        memory_redis = _MemoryRedis()
+        backend_app.redis_client = lambda: memory_redis
+        first = backend_app.explorer(30)
+        second = backend_app.explorer(30)
+        self.assertEqual(first, second)
+        self.assertEqual(len(calls), 1)
+
+    def test_explorer_rejects_unsupported_days(self):
+        from fastapi import HTTPException
+        with self.assertRaises(HTTPException):
+            backend_app.explorer(8)
 
     def test_history_second_call_served_from_redis(self):
         fake = _MemoryRedis()

@@ -6,7 +6,7 @@
   },
   "functions": {
     "api/index.py": {
-      "includeFiles": "web/index.html,data/stops.json"
+      "includeFiles": "web/index.html,data/stops.json,data/planning_areas.geojson"
     }
   }
 }

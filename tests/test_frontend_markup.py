@@ -23,6 +23,32 @@ class FrontendMarkupTests(unittest.TestCase):
         self.assertIn("@media (prefers-reduced-motion: no-preference)", HTML)
         self.assertIn("@media (prefers-reduced-motion: reduce)", HTML)
 
+    def test_explorer_is_first_navigable_section(self):
+        self.assertLess(HTML.index('id="explorer"'), HTML.index('id="finder"'))
+        self.assertLess(HTML.index('href="#explorer"'), HTML.index('href="#finder"'))
+        for hook in ("explorerMap", "explorerDays", "explorerHint", "legendToggle",
+                     "explorerLegend", "areaDetail", "areaDetailHeading", "areaList"):
+            self.assertIn(f'id="{hook}"', HTML)
+        for option in ('value="7"', 'value="30"', 'value="90"', 'value="365"'):
+            self.assertIn(option, HTML)
+        self.assertIn('aria-expanded="false" aria-controls="explorerLegend"', HTML)
+        self.assertIn('aria-labelledby="areaDetailHeading"', HTML)
+
+    def test_explorer_contract_and_url_state(self):
+        self.assertIn("/api/explorer/boundary", HTML)
+        self.assertIn("/api/explorer?days=", HTML)
+        self.assertIn('searchParams.set("days"', HTML)
+        self.assertIn('searchParams.set("area"', HTML)
+        self.assertIn("AREA_DAYS = [7, 30, 90, 365]", HTML)
+        self.assertIn("url.searchParams.set(\"stop\"", HTML)
+
+    def test_explorer_has_non_map_list_and_no_auto_stop_pins(self):
+        self.assertIn("Browse all planning areas as a list", HTML)
+        self.assertIn('<tbody id="areaList">', HTML)
+        self.assertIn('id="showStopsMap"', HTML)
+        self.assertNotIn("drawMap(data.stops)", HTML)
+        self.assertIn("Methodology &amp; confidence", HTML)
+
 
 if __name__ == "__main__":
     unittest.main()

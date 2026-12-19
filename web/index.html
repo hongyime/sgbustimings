@@ -7,8 +7,8 @@
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'><rect x='6' y='6' width='36' height='30' rx='6' fill='%230f7a8f'/><circle cx='15' cy='38' r='3.5' fill='%231f2935'/><circle cx='33' cy='38' r='3.5' fill='%231f2935'/></svg>" >
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin >
 <style>
-  :root { color-scheme: light dark; --teal:#087d8f; --teal-strong:#056271; --teal-muted:#d8eef1; --ink:#17282d; --muted:#52666c; --surface:#fff; --surface-raised:#f4f8f8; --line:#c8dcdf; --alert:#b42318; --alert-surface:#fdf0ef; --focus:#004f9e; --shadow:0 2px 8px rgb(23 40 45 / .08); --radius-sm:.35rem; --radius:.65rem; --space-1:.35rem; --space-2:.6rem; --space-3:.9rem; --space-4:1.25rem; --measure:70rem; }
-  @media (prefers-color-scheme: dark) { :root { --teal:#61c8d4; --teal-strong:#93e2e8; --teal-muted:#173b42; --ink:#eff8f8; --muted:#b4c8ca; --surface:#14262a; --surface-raised:#0e1d20; --line:#35545a; --alert:#ffb4ab; --alert-surface:#482420; --focus:#8ed8ff; --shadow:0 2px 10px rgb(0 0 0 / .28); } .site-header { background:var(--teal-muted); } }
+  :root { color-scheme: light dark; --teal:#087d8f; --teal-strong:#056271; --teal-muted:#d8eef1; --ink:#17282d; --muted:#52666c; --surface:#fff; --surface-raised:#f4f8f8; --line:#c8dcdf; --alert:#b42318; --alert-surface:#fdf0ef; --focus:#004f9e; --shadow:0 2px 8px rgb(23 40 45 / .08); --radius-sm:.35rem; --radius:.65rem; --space-1:.35rem; --space-2:.6rem; --space-3:.9rem; --space-4:1.25rem; --measure:70rem; --div-0:#e3f4f6; --div-1:#b7e4e9; --div-2:#7fcbd4; --div-3:#3fa8b6; --div-4:#087d8f; }
+  @media (prefers-color-scheme: dark) { :root { --teal:#61c8d4; --teal-strong:#93e2e8; --teal-muted:#173b42; --ink:#eff8f8; --muted:#b4c8ca; --surface:#14262a; --surface-raised:#0e1d20; --line:#35545a; --alert:#ffb4ab; --alert-surface:#482420; --focus:#8ed8ff; --shadow:0 2px 10px rgb(0 0 0 / .28); --div-0:#123c43; --div-1:#15505a; --div-2:#1a6f7c; --div-3:#2f9dac; --div-4:#61c8d4; } .site-header { background:var(--teal-muted); } }
   * { box-sizing:border-box; } html { scroll-behavior:smooth; } body { margin:0; background:var(--surface-raised); color:var(--ink); font:1rem/1.5 ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; }
   button,input,select { font:inherit; } button,select,input { min-height:2.5rem; } button { cursor:pointer; } button:disabled,select:disabled { cursor:not-allowed; opacity:.65; } :focus-visible { outline:3px solid var(--focus); outline-offset:3px; }
   .skip-link { position:fixed; left:var(--space-3); top:-4rem; z-index:10; padding:var(--space-2) var(--space-3); background:var(--surface); color:var(--ink); border-radius:var(--radius-sm); box-shadow:var(--shadow); } .skip-link:focus { top:var(--space-3); }
@@ -22,21 +22,27 @@
   .request-error { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-2); padding:var(--space-3); border-left:3px solid var(--alert); background:var(--alert-surface); color:var(--ink); } .retry { padding:.35rem .6rem; border:1px solid currentColor; border-radius:var(--radius-sm); background:transparent; color:inherit; font-weight:700; } .retry:hover { background:var(--teal-muted); }
   .board { margin-top:var(--space-4); } table { width:100%; border-collapse:collapse; font-size:.94rem; } th,td { padding:.6rem; text-align:left; vertical-align:top; border-bottom:1px solid var(--line); } th { color:var(--muted); font-size:.75rem; letter-spacing:.04em; text-transform:uppercase; } .badge { display:inline-block; margin:0 .25rem .25rem 0; padding:.12rem .45rem; border-radius:999px; background:var(--teal-muted); color:var(--ink); font-size:.78rem; font-variant-numeric:tabular-nums; } .badge.soon { background:var(--alert-surface); color:var(--alert); font-weight:700; }
   .map { height:320px; overflow:hidden; border:1px solid var(--line); border-radius:var(--radius-sm); background:var(--surface-raised); } .history-controls { display:flex; flex-wrap:wrap; gap:var(--space-3); align-items:end; } .history-controls .control { min-width:12rem; } canvas { display:block; width:100%; height:220px; margin-top:var(--space-3); border-top:1px solid var(--line); } .service-row { display:flex; flex-wrap:wrap; gap:var(--space-1); margin-top:var(--space-3); } .service-row button { padding:.3rem .55rem; border:1px solid var(--line); border-radius:999px; background:var(--surface); color:var(--ink); font-size:.85rem; font-weight:700; } .service-row button:hover,.service-row button.is-selected { border-color:var(--teal); background:var(--teal-muted); color:var(--ink); }
-  .sr-only { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; } @media (max-width:40rem) { .masthead,main { padding:var(--space-3); } .section-nav { padding-inline:var(--space-3); } .panel-inner { padding:var(--space-3); } .control-row { grid-template-columns:1fr; } th,td { padding:.45rem; } }
+  .sr-only { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }
+  .explorer-layout { display:grid; gap:var(--space-3); margin-top:var(--space-3); } .explorer-map { height:420px; } .area-detail { border:1px solid var(--line); border-radius:var(--radius-sm); padding:var(--space-3); background:var(--surface-raised); } .area-detail h3 { margin:0; font-size:1rem; } .area-detail dl { display:grid; grid-template-columns:auto 1fr; gap:.25rem .8rem; margin:var(--space-2) 0; font-size:.9rem; } .area-detail dt { color:var(--muted); font-weight:700; } .area-detail dd { margin:0; font-variant-numeric:tabular-nums; } .area-detail details { margin-top:var(--space-2); font-size:.84rem; color:var(--muted); }
+  .legend { display:flex; flex-wrap:wrap; gap:var(--space-2) var(--space-3); align-items:center; margin-top:var(--space-2); color:var(--muted); font-size:.84rem; } .legend .swatch { display:inline-flex; align-items:center; gap:.35rem; } .legend .swatch i { width:1.1rem; height:.9rem; border-radius:2px; border:1px solid var(--line); display:inline-block; }
+  .area-browse { margin-top:var(--space-3); } .area-browse summary { cursor:pointer; font-weight:700; } .area-browse table { margin-top:var(--space-2); font-size:.88rem; } .area-browse th { position:sticky; top:0; background:var(--surface); } .area-browse button { padding:.05rem .2rem; border:0; min-height:auto; background:none; color:var(--teal-strong); font-weight:700; text-decoration:underline; }
+  @media (min-width:60rem) { .explorer-layout { grid-template-columns:minmax(0,1.6fr) minmax(18rem,1fr); align-items:start; } }
+  @media (max-width:40rem) { .masthead,main { padding:var(--space-3); } .section-nav { padding-inline:var(--space-3); } .panel-inner { padding:var(--space-3); } .control-row { grid-template-columns:1fr; } th,td { padding:.45rem; } .explorer-map { height:300px; } }
 </style>
 </head>
 <body>
 <a class="skip-link" href="#content">Skip to arrivals</a>
 <header class="site-header">
   <div class="masthead"><svg class="brand-mark" width="34" height="34" viewBox="0 0 48 48" aria-hidden="true"><rect x="6" y="6" width="36" height="30" rx="6" fill="#fff"/><rect x="10" y="10" width="28" height="11" rx="2" fill="#0f7a8f"/><rect x="10" y="25" width="28" height="4" rx="2" fill="#6caebb"/><circle cx="15" cy="38" r="3.5" fill="#1f2935"/><circle cx="33" cy="38" r="3.5" fill="#1f2935"/><circle cx="14" cy="31.5" r="2" fill="#dd5e5e"/><circle cx="34" cy="31.5" r="2" fill="#dd5e5e"/></svg><div><h1>SG Bus Timings</h1><p class="sub">Live arrivals and recorded predictions for Singapore bus stops.</p></div></div>
-  <nav class="section-nav" aria-label="Page sections"><a href="#finder">Find a stop</a><a href="#arrivals-panel">Arrivals</a><a href="#network">Map</a><a href="#history">History</a></nav>
+  <nav class="section-nav" aria-label="Page sections"><a href="#explorer">Explorer</a><a href="#finder">Find a stop</a><a href="#arrivals-panel">Arrivals</a><a href="#network">Map</a><a href="#history">History</a></nav>
 </header>
 <main id="content">
   <section class="panel" aria-label="Network status"><div class="panel-inner"><div class="stats" id="stats" role="status" aria-live="polite">Loading network status…</div></div></section>
-  <section class="panel" id="finder" aria-labelledby="finder-heading"><div class="panel-inner"><div class="section-heading"><span class="section-index">01</span><h2 id="finder-heading">Find a bus stop</h2></div><div class="control-row"><label class="control">Bus stop<select id="stopSelect" name="stop" disabled><option value="">Loading stops…</option></select></label><label class="control">Filter stops<input id="stopFilter" name="stop-filter" type="search" autocomplete="off" placeholder="Stop code or name" ></label></div><div class="status-line" id="sourceHint" role="status" aria-live="polite">Loading stop directory…</div></div></section>
-  <section class="panel" id="arrivals-panel" aria-labelledby="arrivals-heading"><div class="panel-inner"><div class="section-heading"><span class="section-index">02</span><h2 id="arrivals-heading">Arrivals board</h2></div><div id="arrivals" class="board" role="status" aria-live="polite">Choose a stop to see the next buses.</div><div class="service-row" id="serviceRow" role="group" aria-label="Choose a service for history"></div></div></section>
-  <section class="panel" id="network" aria-labelledby="network-heading"><div class="panel-inner"><div class="section-heading"><span class="section-index">03</span><h2 id="network-heading">Network map</h2></div><section id="map" class="map" aria-label="Bus stop network map"></section><div class="hint" id="mapHint" role="status" aria-live="polite">Loading map…</div></div></section>
-  <section class="panel" id="history" aria-labelledby="history-heading"><div class="panel-inner"><div class="section-heading"><span class="section-index">04</span><h2 id="history-heading">Next-bus countdown history</h2></div><div class="history-controls"><label class="control">History range<select id="rangeSelect" name="range"><option value="7" selected>Last 7 days</option><option value="30">Last 30 days</option><option value="90">Last 90 days</option><option value="365">Last 365 days</option></select></label></div><div class="hint" id="chartHint" role="status" aria-live="polite">Select a stop and service to plot predicted minutes to arrival.</div><canvas id="chart" width="900" height="220" role="img" aria-label="Next-bus countdown history chart">Your browser does not support the history chart.</canvas></div></section>
+  <section class="panel" id="explorer" aria-labelledby="explorer-heading"><div class="panel-inner"><div class="section-heading"><span class="section-index">01</span><h2 id="explorer-heading">Service diversity explorer</h2></div><div class="control-row"><label class="control">Lookback<select id="explorerDays" name="days"><option value="7">Last 7 days</option><option value="30" selected>Last 30 days</option><option value="90">Last 90 days</option><option value="365">Last 365 days</option></select></label><button type="button" id="legendToggle" aria-expanded="false" aria-controls="explorerLegend">Legend</button></div><div class="status-line" id="explorerHint" role="status" aria-live="polite">Loading service diversity…</div><div class="explorer-layout"><section id="explorerMap" class="map explorer-map" aria-label="Planning area service diversity map"></section><aside id="areaDetail" class="area-detail" aria-labelledby="areaDetailHeading" hidden><h3 id="areaDetailHeading" tabindex="-1">Planning area</h3><dl id="areaDetailBody"></dl><details><summary>Methodology &amp; confidence</summary><p id="areaMethodology"></p></details></aside></div><div id="explorerLegend" class="legend" role="group" hidden aria-label="Service diversity legend"></div><details class="area-browse"><summary>Browse all planning areas as a list</summary><table><caption class="sr-only">Planning areas with service diversity for the selected lookback</caption><thead><tr><th scope="col">Area</th><th scope="col">Services</th><th scope="col">Stops</th><th scope="col">Confidence</th></tr></thead><tbody id="areaList"></tbody></table></details></div></section>
+  <section class="panel" id="finder" aria-labelledby="finder-heading"><div class="panel-inner"><div class="section-heading"><span class="section-index">02</span><h2 id="finder-heading">Find a bus stop</h2></div><div class="control-row"><label class="control">Bus stop<select id="stopSelect" name="stop" disabled><option value="">Loading stops…</option></select></label><label class="control">Filter stops<input id="stopFilter" name="stop-filter" type="search" autocomplete="off" placeholder="Stop code or name" ></label></div><div class="status-line" id="sourceHint" role="status" aria-live="polite">Loading stop directory…</div></div></section>
+  <section class="panel" id="arrivals-panel" aria-labelledby="arrivals-heading"><div class="panel-inner"><div class="section-heading"><span class="section-index">03</span><h2 id="arrivals-heading">Arrivals board</h2></div><div id="arrivals" class="board" role="status" aria-live="polite">Choose a stop to see the next buses.</div><div class="service-row" id="serviceRow" role="group" aria-label="Choose a service for history"></div></div></section>
+  <section class="panel" id="network" aria-labelledby="network-heading"><div class="panel-inner"><div class="section-heading"><span class="section-index">04</span><h2 id="network-heading">Network map</h2></div><section id="map" class="map" aria-label="Bus stop network map"></section><div class="hint" id="mapHint" role="status" aria-live="polite">Stops are drawn on demand.</div><button type="button" id="showStopsMap" class="retry">Show all stops on map</button></div></section>
+  <section class="panel" id="history" aria-labelledby="history-heading"><div class="panel-inner"><div class="section-heading"><span class="section-index">05</span><h2 id="history-heading">Next-bus countdown history</h2></div><div class="history-controls"><label class="control">History range<select id="rangeSelect" name="range"><option value="7" selected>Last 7 days</option><option value="30">Last 30 days</option><option value="90">Last 90 days</option><option value="365">Last 365 days</option></select></label></div><div class="hint" id="chartHint" role="status" aria-live="polite">Select a stop and service to plot predicted minutes to arrival.</div><canvas id="chart" width="900" height="220" role="img" aria-label="Next-bus countdown history chart">Your browser does not support the history chart.</canvas></div></section>
 </main>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin></script>
 <script>
@@ -63,7 +69,7 @@
     try {
       const data = await fetchJson("/api/stops"); allStops = data.stops; renderStopOptions(data.stops); sel.disabled = !data.stops.length; setHint("#sourceHint", data.stops.length ? `Directory source: ${data.source}` : "No bus stops are available yet.");
       if (!data.stops.length) return;
-      const wanted = new URLSearchParams(location.search).get("stop"); sel.value = data.stops.some((s) => s.stopId === wanted) ? wanted : data.stops[0].stopId; setStopParam(sel.value); drawMap(data.stops); await loadArrivals(sel.value);
+      const wanted = new URLSearchParams(location.search).get("stop"); sel.value = data.stops.some((s) => s.stopId === wanted) ? wanted : data.stops[0].stopId; setStopParam(sel.value); await loadArrivals(sel.value);
     } catch (e) {
       sel.innerHTML = '<option value="">Stops unavailable</option>'; setHint("#sourceHint", `Could not load the stop directory: ${e.message}.`, true); $("#sourceHint").insertAdjacentHTML("beforeend", ` ${retryButton("stops")}`); $("#arrivals").innerHTML = requestError("Choose a retry to load the arrivals board.", "stops"); setHint("#mapHint", "Map is waiting for the stop directory.", true);
     }
@@ -95,8 +101,118 @@
       for (const g of groups.values()) { const first = g[0]; L.circleMarker([first.lat, first.lng], { radius:g.length > 1 ? 6 : 3, color:"#087d8f", fillOpacity:.7 }).addTo(window._layer).on("click", () => { if (g.length === 1) { $("#stopSelect").value = first.stopId; setStopParam(first.stopId); loadArrivals(first.stopId); } else window._map.setView([first.lat, first.lng], Math.min(18, (window._map.getZoom() || 11) + 2)); }).bindTooltip(g.length === 1 ? `${esc(first.stopId)} ${esc(first.name ?? "")}` : `${g.length} stops`); }
     } catch (e) { setHint("#mapHint", `Could not draw the map: ${e.message}.`, true); hint.insertAdjacentHTML("beforeend", ` ${retryButton("map")}`); }
   }
-  document.addEventListener("click", (e) => { const action = e.target.dataset.retry; if (!action) return; if (action === "stats") loadStats(); if (action === "stops") loadStops(); if (action === "arrivals" && currentStopId) loadArrivals(currentStopId); if (action === "history" && currentStopId && currentService) loadChart(currentStopId, currentService, currentDays); if (action === "map" && allStops.length) drawMap(allStops); });
-  loadStats(); loadStops();
+  document.addEventListener("click", (e) => { const action = e.target.dataset.retry; if (!action) return; if (action === "stats") loadStats(); if (action === "stops") loadStops(); if (action === "arrivals" && currentStopId) loadArrivals(currentStopId); if (action === "history" && currentStopId && currentService) loadChart(currentStopId, currentService, currentDays); if (action === "map" && allStops.length) drawMap(allStops); if (action === "explorer") initExplorer(); });
+  const AREA_DAYS = [7, 30, 90, 365], DIV_STEPS = 5;
+  const cssToken = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  const pretty = (s) => String(s ?? "").toLowerCase().replace(/(^|\s)\w/g, (c) => c.toUpperCase());
+  let boundaryAreas = [], areaStats = {}, areaLayers = {}, selectedArea = "", diversityMax = 1, explorerData = null, explorerMap = null, explorerLayer = null;
+  function setExplorerParams(days, area) {
+    const url = new URL(location.href);
+    url.searchParams.set("days", days);
+    if (area) url.searchParams.set("area", area); else url.searchParams.delete("area");
+    history.replaceState(null, "", url);
+  }
+  function diversityColor(code) {
+    const s = areaStats[code];
+    if (!s || !s.observed_stops) return cssToken("--line");
+    const idx = Math.min(DIV_STEPS - 1, Math.floor((s.distinct_services / diversityMax) * DIV_STEPS));
+    return cssToken(`--div-${idx}`);
+  }
+  function areaStyle(code) { return { color: cssToken("--muted"), weight: 1, fillColor: diversityColor(code), fillOpacity: .55 }; }
+  function applyExplorerStats(data) {
+    explorerData = data;
+    areaStats = Object.fromEntries((data.areas || []).map((a) => [a.code, a]));
+    diversityMax = Math.max(1, ...Object.values(areaStats).map((a) => a.distinct_services));
+    for (const [code, layer] of Object.entries(areaLayers)) {
+      layer.setStyle(code === selectedArea ? { ...areaStyle(code), weight: 3, color: cssToken("--focus") } : areaStyle(code));
+    }
+    renderAreaList();
+    renderLegend();
+    setHint("#explorerHint", data.insufficient_data
+      ? `Archive data is unavailable right now - showing ${data.days}-day boundaries only. The area list below stays usable.`
+      : `${data.days}-day archive coverage across ${data.matched_stops} mapped stops. Coverage, not frequency.`);
+    if (selectedArea && areaStats[selectedArea]) renderAreaDetail(selectedArea);
+  }
+  function renderAreaList() {
+    $("#areaList").innerHTML = Object.values(areaStats).sort((a, b) => (a.name || "").localeCompare(b.name || "")).map((a) =>
+      `<tr><td><button type="button" data-area="${esc(a.code)}" aria-current="${a.code === selectedArea}">${esc(pretty(a.name))}</button></td><td>${a.distinct_services}</td><td>${a.observed_stops}</td><td>${esc(a.confidence)}</td></tr>`).join("");
+  }
+  function renderLegend() {
+    const swatches = !explorerData || explorerData.insufficient_data ? "" : Array.from({ length: DIV_STEPS }, (_, i) => {
+      const lo = Math.round(diversityMax * i / DIV_STEPS);
+      const hi = i === DIV_STEPS - 1 ? diversityMax : Math.max(lo, Math.round(diversityMax * (i + 1) / DIV_STEPS) - 1);
+      return `<span class="swatch"><i style="background:${cssToken(`--div-${i}`)}"></i>${lo}-${hi} services</span>`;
+    }).join("");
+    $("#explorerLegend").innerHTML = `<span><b>Distinct services per planning area</b></span>${swatches}<span class="swatch"><i style="background:${cssToken("--line")}"></i>no archive data</span>`;
+  }
+  function renderAreaDetail(code) {
+    const s = areaStats[code]; if (!s) return;
+    $("#areaDetail").hidden = false;
+    $("#areaDetailHeading").textContent = `${pretty(s.name)} planning area`;
+    const coverage = s.first_observation && s.last_observation ? `${s.first_observation.slice(0, 10)} to ${s.last_observation.slice(0, 10)}` : "no archive rows in window";
+    $("#areaDetailBody").innerHTML = `<dt>Distinct services</dt><dd>${s.distinct_services}</dd><dt>Observed stops</dt><dd>${s.observed_stops}</dd><dt>Coverage</dt><dd>${esc(coverage)}</dd><dt>Confidence</dt><dd>${esc(s.confidence)}</dd><dt>Source</dt><dd>${esc(explorerData.source)}</dd>`;
+    $("#areaMethodology").textContent = `${explorerData.methodology} Confidence: ${explorerData.confidence_label}. Boundary: ${explorerData.boundary_vintage}.`;
+  }
+  function selectArea(code, { focus = false } = {}) {
+    if (!areaStats[code]) return;
+    const prev = selectedArea; selectedArea = code;
+    if (prev && areaLayers[prev]) areaLayers[prev].setStyle(areaStyle(prev));
+    if (areaLayers[code]) { areaLayers[code].setStyle({ ...areaStyle(code), weight: 3, color: cssToken("--focus") }); areaLayers[code].bringToFront(); }
+    renderAreaDetail(code);
+    setExplorerParams($("#explorerDays").value, code);
+    document.querySelectorAll("#areaList button").forEach((b) => b.setAttribute("aria-current", String(b.dataset.area === code)));
+    if (focus) { const h = $("#areaDetailHeading"); h.focus(); h.scrollIntoView({ block: "nearest" }); }
+  }
+  function drawExplorerMap() {
+    if (!window.L) { setHint("#explorerHint", "Map library failed to load; use the planning area list below.", true); return; }
+    if (explorerMap) return;
+    explorerMap = L.map("explorerMap", { scrollWheelZoom: false }).setView([1.3521, 103.8198], 11);
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom:19, attribution:"&copy; OpenStreetMap contributors" }).addTo(explorerMap);
+    explorerLayer = L.geoJSON({ type: "FeatureCollection", features: boundaryAreas }, {
+      keyboard: false,
+      style: (f) => areaStyle(f.properties.PLN_AREA_C),
+      onEachFeature: (f, layer) => { areaLayers[f.properties.PLN_AREA_C] = layer; layer.on("click", () => selectArea(f.properties.PLN_AREA_C, { focus: true })); },
+    }).addTo(explorerMap);
+    explorerMap.fitBounds(explorerLayer.getBounds(), { padding: [12, 12] });
+  }
+  async function initExplorer() {
+    const params = new URLSearchParams(location.search);
+    const days = Number(params.get("days"));
+    if (AREA_DAYS.includes(days)) $("#explorerDays").value = String(days);
+    try {
+      const [boundary, data] = await Promise.all([
+        fetchJson("/api/explorer/boundary"),
+        fetchJson(`/api/explorer?days=${$("#explorerDays").value}`),
+      ]);
+      boundaryAreas = boundary.features || [];
+      drawExplorerMap();
+      applyExplorerStats(data);
+      const wanted = params.get("area");
+      if (wanted && areaStats[wanted]) selectArea(wanted);
+      setExplorerParams($("#explorerDays").value, wanted && areaStats[wanted] ? wanted : "");
+    } catch (e) {
+      setHint("#explorerHint", `Could not load the explorer: ${e.message}.`, true);
+      $("#explorerHint").insertAdjacentHTML("beforeend", ` ${retryButton("explorer")}`);
+    }
+  }
+  $("#explorerDays").onchange = async (e) => {
+    const days = Number(e.target.value) || 30;
+    setExplorerParams(days, selectedArea);
+    setHint("#explorerHint", `Loading ${days}-day archive coverage…`);
+    try { applyExplorerStats(await fetchJson(`/api/explorer?days=${days}`)); }
+    catch (err) { setHint("#explorerHint", `Could not load ${days}-day coverage: ${err.message}.`, true); $("#explorerHint").insertAdjacentHTML("beforeend", ` ${retryButton("explorer")}`); }
+  };
+  $("#legendToggle").onclick = () => {
+    const legend = $("#explorerLegend"), open = legend.hidden;
+    legend.hidden = !open;
+    $("#legendToggle").setAttribute("aria-expanded", String(open));
+  };
+  $("#areaList").addEventListener("click", (e) => {
+    const button = e.target.closest("button[data-area]");
+    if (button) selectArea(button.dataset.area, { focus: true });
+  });
+  $("#showStopsMap").onclick = () => { if (allStops.length) drawMap(allStops); else setHint("#mapHint", "Stop directory is not loaded yet.", true); };
+  loadStats(); loadStops(); initExplorer();
   $("#stopSelect").onchange = (e) => { setStopParam(e.target.value); loadArrivals(e.target.value); };
   $("#rangeSelect").onchange = (e) => { currentDays = Number(e.target.value) || 7; if (currentStopId && currentService) loadChart(currentStopId, currentService, currentDays); };
   $("#stopFilter").addEventListener("input", (e) => { const q = e.target.value.toLowerCase(); const filtered = q ? allStops.filter((s) => String(s.stopId).toLowerCase().includes(q) || (s.name ?? "").toLowerCase().includes(q)) : allStops; renderStopOptions(filtered); if (!filtered.length) { setHint("#sourceHint", "No stops match that filter."); return; } $("#stopSelect").value = filtered[0].stopId; setStopParam(filtered[0].stopId); loadArrivals(filtered[0].stopId); });

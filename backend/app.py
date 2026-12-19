@@ -37,6 +37,90 @@ DATA_RAW_BASE = os.environ.get(
 _remote_cache: dict[str, tuple[float, bytes]] = {}
 # shortcut: TTL-only invalidation for cached history; 5 min staleness is fine for the chart.
 HISTORY_CACHE_TTL = 300
+EXPLORER_CACHE_TTL = 300
+EXPLORER_DAYS = (7, 30, 90, 365)
+PLANNING_BOUNDARY_VINTAGE = (
+    "URA Master Plan 2025 planning areas (Dec 2025 data), data.gov.sg d_2cc750190544007400b2cfd5d7f53209, retrieved 2026-12-19"
+)
+_explorer_areas: list[dict] | None = None
+_stop_area: dict[str, str] | None = None
+
+
+def planning_areas() -> list[dict]:
+    global _explorer_areas
+    if _explorer_areas is not None:
+        return _explorer_areas
+    areas: list[dict] = []
+    try:
+        features = json.loads(
+            _data_file("planning_areas.geojson").read_text(encoding="utf-8")
+        ).get("features") or []
+    except Exception as exc:
+        logger.warning("planning areas load failed err=%s", type(exc).__name__)
+        features = []
+    for feature in features:
+        props = feature.get("properties") or {}
+        geom = feature.get("geometry") or {}
+        if geom.get("type") == "Polygon":
+            polygons = [geom.get("coordinates") or []]
+        elif geom.get("type") == "MultiPolygon":
+            polygons = geom.get("coordinates") or []
+        else:
+            continue
+        xs = [pt[0] for poly in polygons for ring in poly for pt in ring]
+        ys = [pt[1] for poly in polygons for ring in poly for pt in ring]
+        if not xs or not props.get("PLN_AREA_C"):
+            continue
+        areas.append({
+            "name": props.get("PLN_AREA_N"),
+            "code": props.get("PLN_AREA_C"),
+            "region": props.get("REGION_N"),
+            "polygons": polygons,
+            "bbox": (min(xs), min(ys), max(xs), max(ys)),
+        })
+    _explorer_areas = areas
+    return areas
+
+
+def _in_ring(lng: float, lat: float, ring: list) -> bool:
+    inside = False
+    j = len(ring) - 1
+    for i in range(len(ring)):
+        xi, yi = ring[i][0], ring[i][1]
+        xj, yj = ring[j][0], ring[j][1]
+        if (yi > lat) != (yj > lat) and lng < (xj - xi) * (lat - yi) / (yj - yi) + xi:
+            inside = not inside
+        j = i
+    return inside
+
+
+def planning_area_for(lng: float, lat: float) -> str | None:
+    for area in planning_areas():
+        x0, y0, x1, y1 = area["bbox"]
+        if not (x0 <= lng <= x1 and y0 <= lat <= y1):
+            continue
+        for polygon in area["polygons"]:
+            if polygon and _in_ring(lng, lat, polygon[0]) and not any(
+                _in_ring(lng, lat, hole) for hole in polygon[1:]
+            ):
+                return area["code"]
+    return None
+
+
+def stop_area_map() -> dict[str, str]:
+    global _stop_area
+    if _stop_area is None:
+        stops_by_id, _ = merged_stops()
+        mapping: dict[str, str] = {}
+        for stop_id, row in stops_by_id.items():
+            lat, lng = row.get("lat"), row.get("lng")
+            if lat is None or lng is None:
+                continue
+            code = planning_area_for(float(lng), float(lat))
+            if code:
+                mapping[stop_id] = code
+        _stop_area = mapping
+    return _stop_area
 
 
 def fetch_remote(path: str, ttl: float = 300.0) -> bytes | None:
@@ -159,26 +243,32 @@ def health() -> dict:
     return {"status": "ok", "db": db_ok, "redis": redis_ok, "git_data": _git_ok()}
 
 
-@app.get("/api/stops")
-def stops() -> dict:
+def merged_stops() -> tuple[dict[str, dict], bool]:
     merged = registry_stops()
     conn = db_conn()
-    if conn is not None:
-        try:
-            with conn.cursor() as cur:
-                cur.execute("SELECT stop_id, name, lat, lng FROM stops ORDER BY stop_id")
-                for r in cur.fetchall():
-                    row = {"stopId": r[0], "name": r[1], "lat": r[2], "lng": r[3]}
-                    base = merged.get(r[0])
-                    if base:
-                        for key in ("lat", "lng"):
-                            if row[key] is None:
-                                row[key] = base[key]
-                    merged[r[0]] = row
-        finally:
-            conn.close()
+    if conn is None:
+        return merged, False
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT stop_id, name, lat, lng FROM stops ORDER BY stop_id")
+            for r in cur.fetchall():
+                row = {"stopId": r[0], "name": r[1], "lat": r[2], "lng": r[3]}
+                base = merged.get(r[0])
+                if base:
+                    for key in ("lat", "lng"):
+                        if row[key] is None:
+                            row[key] = base[key]
+                merged[r[0]] = row
+    finally:
+        conn.close()
+    return merged, True
+
+
+@app.get("/api/stops")
+def stops() -> dict:
+    merged, used_db = merged_stops()
     if merged:
-        source = "db+registry" if conn is not None else "registry"
+        source = "db+registry" if used_db else "registry"
         return {"source": source, "stops": [merged[k] for k in sorted(merged)]}
     seen: dict[str, str | None] = {}
     for row in latest_rows():
@@ -355,6 +445,113 @@ def history(
             client.setex(cache_key, HISTORY_CACHE_TTL, json.dumps(result))
         except Exception as exc:
             logger.warning("redis history set failed key=%s err=%s", cache_key, type(exc).__name__)
+    return result
+
+
+@app.get("/api/explorer/boundary")
+def explorer_boundary():
+    path = _data_file("planning_areas.geojson")
+    if not path.exists():
+        raise HTTPException(status_code=404, detail="planning boundary asset missing")
+    return FileResponse(path, media_type="application/geo+json",
+                        headers={"Cache-Control": "public, max-age=86400"})
+
+
+@app.get("/api/explorer")
+def explorer(days: int = 30) -> dict:
+    if days not in EXPLORER_DAYS:
+        raise HTTPException(status_code=400, detail="days must be one of 7, 30, 90, 365")
+    cache_key = f"explorer:diversity:{days}"
+    client = redis_client()
+    if client is not None:
+        try:
+            cached = client.get(cache_key)
+            if cached:
+                return json.loads(cached)
+        except Exception as exc:
+            logger.warning("redis explorer get failed key=%s err=%s", cache_key, type(exc).__name__)
+    areas = planning_areas()
+    mapping = stop_area_map()
+    buckets = {
+        area["code"]: {"services": set(), "stops": set(), "first": None, "last": None}
+        for area in areas
+    }
+    source = "unavailable"
+    excluded_rows = 0
+    rows: list = []
+    conn = db_conn()
+    if conn is not None:
+        try:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT stop_id, service_no, MIN(snapshot_ts), MAX(snapshot_ts) FROM arrivals "
+                    "WHERE snapshot_ts >= now() - (%s || ' days')::interval "
+                    "GROUP BY stop_id, service_no", (str(days),))
+                rows = cur.fetchall()
+                cur.execute(
+                    "SELECT stop_id, service_no, MIN(hour), MAX(hour) FROM hourly_stats "
+                    "WHERE hour >= now() - (%s || ' days')::interval "
+                    "GROUP BY stop_id, service_no", (str(days),))
+                rows += cur.fetchall()
+            source = "db"
+        finally:
+            conn.close()
+    for stop_id, service_no, first_ts, last_ts in rows:
+        bucket = buckets.get(mapping.get(stop_id))
+        if bucket is None:
+            excluded_rows += 1
+            continue
+        bucket["services"].add(service_no)
+        bucket["stops"].add(stop_id)
+        if first_ts is not None:
+            bucket["first"] = first_ts if bucket["first"] is None else min(bucket["first"], first_ts)
+        if last_ts is not None:
+            bucket["last"] = last_ts if bucket["last"] is None else max(bucket["last"], last_ts)
+    window_start = datetime.now(timezone.utc) - timedelta(days=days)
+    out_areas = []
+    for area in areas:
+        bucket = buckets[area["code"]]
+        first = bucket["first"]
+        if first is not None and first.tzinfo is None:
+            first = first.replace(tzinfo=timezone.utc)
+        if source != "db" or not bucket["stops"]:
+            confidence = "none"
+        elif first is not None and first <= window_start + timedelta(days=1):
+            confidence = "high"
+        else:
+            confidence = "medium"
+        out_areas.append({
+            "name": area["name"],
+            "code": area["code"],
+            "region": area["region"],
+            "distinct_services": len(bucket["services"]),
+            "observed_stops": len(bucket["stops"]),
+            "first_observation": bucket["first"].isoformat() if bucket["first"] else None,
+            "last_observation": bucket["last"].isoformat() if bucket["last"] else None,
+            "confidence": confidence,
+        })
+    result = {
+        "source": source,
+        "insufficient_data": source != "db",
+        "days": days,
+        "boundary_vintage": PLANNING_BOUNDARY_VINTAGE,
+        "methodology": (
+            "Distinct service_no observed at any mapped stop inside each URA planning area within the "
+            "lookback window, from the recorded archive. This is archive coverage only - not frequency, "
+            "reliability or real-time vehicle location."
+        ),
+        "confidence_label": (
+            "high = archive spans the window; medium = partial window; none = no archive rows"
+        ),
+        "matched_stops": len(mapping),
+        "excluded_service_rows": excluded_rows,
+        "areas": out_areas,
+    }
+    if client is not None:
+        try:
+            client.setex(cache_key, EXPLORER_CACHE_TTL, json.dumps(result))
+        except Exception as exc:
+            logger.warning("redis explorer set failed key=%s err=%s", cache_key, type(exc).__name__)
     return result
 
 

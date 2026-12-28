@@ -1,11 +1,11 @@
 # STATE
 
-## 2026-12-28 - Resume finish-out: Dec-21 work verified and committed locally (no push/deploy)
-- Resumed from Codex T14 session 01a28773-a66c-7490-8423-cd3fe2073ab9 (FULL SEND items 1-8) + L390 STATE/handoffs. Dec-21 workers implemented items 1,2,3,4,5,6,8 locally uncommitted. NOT done, blocked by resume limits (no deploy/production/push): prod dispersion query, rollup-only run, push, deploy, live verification - listed here, not claimed.
-- Re-verified on L390 2026-12-28: 125 unittest OK (6 PG skips without TEST_DATABASE_URL); PG integration 6/6 OK on ephemeral local bus_test (created/dropped locally, then removed); py_compile OK; node --check web/sw.js + inline JS OK; manifest JSON OK (192/512 icons); html-validate clean; topology SHA-256 re-verified (stops d277f9..., services 91ec58...); git diff --check clean.
-- Item 7 hooks: T14 SessionStart hooks measured herdr ps1 771ms, orca cmd 117ms (L390 herdr 4ms without HERDR_ENV); 10s timeouts not reproducible, no config change made.
-- Committed locally on L390 main in one commit because backend/web/vercel/SPEC hunks from the three Dec-21 workers interleave (append-only merges in handoffs). Next: push when authorised, then CI/Vercel/prod read-back.
-
+## 2026-12-28 - Resume finish-out shipped to production (feat(labs))
+- Resumed from Codex T14 session 01a28773-a66c-7490-8423-cd3fe2073ab9 (FULL SEND items 1-8, re-authorised 2026-12-28). Shipped 6906040 (rebased onto origin 2707a89): watchdog fix, dispersion + consistency APIs, BusRouter topology, PWA, monitoring, ground-truth docs - one commit because the three Dec-21 workers' backend/web hunks interleave.
+- Proof: 125 unittest OK post-rebase (6 PG skips); PG integration 6/6 on ephemeral local bus_test (removed after); py_compile, node --check (sw + inline), html-validate, manifest JSON, git diff --check clean; topology SHA-256 re-verified. Item 7 hooks measured (T14 herdr 771ms, orca 117ms) - 10s timeouts not reproducible, no config change.
+- GitHub on 6906040: CI 52217426853, CodeQL 52217426869, Bandit 52217426929, Semgrep 52217426814, TruffleHog 52217426770, LFS 52217426852 - all success.
+- Production https://sgbustimings.vercel.app live: /api/monitoring, /api/topology/services (+/2: 2 patterns, 70+62 stops), manifest, sw.js, icons. Prod dispersion 54621/71: 14 hour rows, 13 with dispersion, 13 valid samples (NULLs kept). Consistency 30d: rankings, 590 services, 441 ranked. Stats: arrivals 87,764, hourly_stats 300,156.
+- Watchdog live (new logic): run 52217771371 success at age 139.2 min - dispatched collect once, no false failure (prior runs failed at ~90 min). Recovery collect 52217812923 dispatched by it.
 ## 2026-12-21 - Dispersion API, consistency lab, PWA, monitoring, ground-truth evidence (uncommitted)
 - D2: DB-only `GET /api/stops/{stop_id}/dispersion?service=` reads hourly_stats valid_samples/min/stddev/p50/p90 over 90 days with per-row coverage and null metadata - NULL is not recorded, never 0, never backfilled; no DB -> unavailable. Typed rows.
 - D3: DB-only `GET /api/consistency?days=` aggregates per service: <7 samples collecting and suppressed, 7-29 preliminary, >=30 ranked by relative spread; every row shows samples, the window is in the response and row state; no arrival-reliability claim. UI panel 06.

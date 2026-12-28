@@ -34,10 +34,15 @@ Backend read order: Redis cache -> Postgres (if configured) -> git-data -> local
   `PG_HOURLY_RETENTION_DAYS` (default 90) so it stays inside free-tier-sized limits.
   **Redis** is cache-only (latest arrivals per stop, 15 min TTL), never a store of record.
 - **Backend:** FastAPI (`backend/app.py`): `/health`, `/api/stops`, `/api/stops/{id}/arrivals`,
-  `/api/stops/{id}/history`, `/api/stats`. Falls back to `data/latest.json` when DB is empty.
+  `/api/stops/{id}/history`, `/api/stops/{id}/trend`, `/api/stops/{id}/frequency`,
+  `/api/stops/{id}/dispersion`, `/api/consistency`, `/api/monitoring`, `/api/stats`.
+  Falls back to `data/latest.json` when DB is empty (the dispersion/consistency/monitoring
+  DB sections report `unavailable` instead - they never invent values).
 - **Frontend:** single-page `web/index.html` in bus.gov.sg's teal palette (#0F7A8F family)
-  with a hand-drawn bus icon: stop picker, live arrivals board, and a countdown-history
-  chart per stop/service.
+  with a hand-drawn bus icon: stop picker, recorded ETA state board, consistency lab,
+  monitoring panel, and a countdown-history chart per stop/service. Installable PWA
+  (`web/manifest.webmanifest`, `web/sw.js`): saved stop/service views stay usable offline
+  behind a stale badge that carries the last known ETA snapshot.
 
 ## Sitemap (frontend)
 

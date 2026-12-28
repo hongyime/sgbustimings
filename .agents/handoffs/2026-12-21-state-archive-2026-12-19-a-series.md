@@ -1,0 +1,23 @@
+# STATE archive - A-series sections moved 2026-12-21
+
+Kept verbatim from STATE.md to stay under the 12 KB pre-commit cap; git history and JOURNAL.md remain the source of record.
+
+2026-12-19 - A1 Recorded ETA state board shipped (feat(eta))
+- `web/index.html`: the selected-stop board is the Recorded ETA state view. `#boardMeta` shows snapshot date+time, source and "Prediction snapshot - not vehicle location."; loading/empty/error states show "No recorded snapshot" (or loading) plus source. Header/nav copy says ETA state; legacy `arrivals` ids kept; no vehicle map, marker or position API.
+- `tests/test_frontend_markup.py`: board contract, forbidden position/confirmed-arrival claims, PWA-absence regression (no manifest link/file, no service worker).
+- Proof: 46 unittest pass, 1 expected PG skip; html-validate clean; node --check on the inline JS OK; isolated local fixture-server browser smoke (no axe, no external injection) - heading/snapshot/source/disclaimer visible, 0 console errors, screenshots at 1280 and 390.
+
+## 2026-12-19 - A-series spec checkpoint APPROVED (SPEC.md; no code)
+- 1C resolved: population lens is a name-joined, explicitly dual-vintage comparison - GHS2025 population on URA MP2019 areas vs MP2025 geometry, exact uppercase names 55/55 both directions (user-verified; Singapore Open Data Licence user-verified). Raw stops/services primary; per-10k only with both vintage labels, visible mismatch note and raw counts; no spatial allocation, no choropleth, no boundary-identity claim. Bundled JSON = _meta + 55 area totals; invalid shape/count fails closed.
+- 2B: the selected-stop board is the Recorded ETA state view (snapshot date+time, source, "Prediction snapshot - not vehicle location."); no vehicle map/marker/position API.
+- 400 m straight-line stop-access proxy is a separately named lens (not walking distance, catchment, frequency or location). PWA stays deferred (absence regression assertion). BusRouter is a gated reference/topology candidate only (no MapLibre/deck/PMTiles/PWA).
+- Next: A1 board contract + honesty/PWA tests, A2 population lens, A3 400 m proxy; A4 superseded, A5 gated. Nothing implemented yet.
+
+## 2026-12-19 - Labeler trigger restored to pull_request (shipped 1b0388e)
+- Template sync 64a12e8 put `.github/workflows/labeler.yml` back on `pull_request_target`, which GitHub blocks on this public repo (startup_failure with zero jobs, recorded earlier). Trigger changed back to `pull_request`; the job `if` (dependabot exclusion), permissions and steps are untouched, and the stale inline comment claiming pull_request_target is safer was dropped with the trigger. Known limit unchanged: fork PRs get a read-only token and are not labelled. YAML parses; no workflow uses pull_request_target anymore.
+
+## 2026-12-19 - V1 Service Diversity Explorer implemented and shipped (57a61b3 on main)
+- New DB-first `/api/explorer?days=7|30|90|365` (default 30): per URA planning area, distinct service_no observed at mapped stops in the window, plus observed_stops, first/last observation, source, per-area confidence (high/medium/none) and the methodology label. Aggregates arrivals + hourly_stats; Redis-cached 300s with the history pattern; no DB -> `source=unavailable, insufficient_data=true`, never latest.json. `/api/explorer/boundary` serves the authoritative URA MP25 GeoJSON (FileResponse, 1d cache). `vercel.json` includeFiles gained data/planning_areas.geojson.
+- Boundary provenance: URA Master Plan 2025 Planning Area Boundary (No Sea), dataset d_2cc750190544007400b2cfd5d7f53209 from data.gov.sg (public poll-download, no auth), Singapore Open Data Licence v1.0, retrieved 2026-12-19; raw file unmodified, sha256 e6ecc1743de5c39ec154a30b3b8037896fbc6c5f863e10c7dbfd77de12706c9c. Assignment uses the unsimplified polygons.
+- UI: Explorer is section 01 and first nav item; 55-area Leaflet polygon layer (no area labels, keyboard off on polygons), sequential single-hue `--div-0..4` scale, legend toggle (aria-expanded), one opaque detail surface (grid rail on desktop, stacked panel on mobile), full non-map area list table, ?days=&area= preserved alongside ?stop=. Stops map no longer auto-draws pins (explicit "Show all stops on map").
+- Proof: 43 unittest pass (1 PG skip; 4 backend explorer contract tests + 3 frontend hook tests), html-validate clean, node --check OK, Playwright against local no-DB server (area select -> focused detail heading, URL sync, days change, legend toggle, lazy pins 404, axe WCAG AA 0 violations, 0 console errors, light/mobile/dark screenshots). NOT verified: real archive numbers in the explorer (no local DB), 365-day query cost, prod deploy (uncommitted). stop_area_map cold cost ~1.56s per serverless instance.

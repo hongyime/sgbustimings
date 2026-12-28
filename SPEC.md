@@ -25,8 +25,8 @@ history charts.
 
 ### A-series non-goals (locked 2026-12-19)
 
-- **PWA explicitly deferred**: no service worker, manifest, offline cache, install prompt or
-  push notifications. Revisit only on an explicit offline-use request.
+- **PWA**: deferred 2026-12-19, then explicitly requested for offline use on 2026-12-21
+  (see P1). No push notifications; no BusRouter service-worker stack.
 - **No claimed bus position or vehicle location** (locked 2B): `bus.getArrivals` returns ETA
   state, never coordinates. No bus markers, no "bus is here" copy, no ETA-derived position
   presented as fact.
@@ -75,7 +75,8 @@ Locked decisions: **(1C, resolved 2026-12-19)** ship BOTH neighbourhood-access l
 planning-area + population as a name-joined, explicitly dual-vintage comparison
 (`GHS2025/MP2019` population vs `MP2025` geometry), and a separately named 400 m straight-line
 stop-access proxy; **(2B)** ship an ETA-state view only, never a claimed bus position or
-location. PWA stays deferred.
+location. PWA was deferred here and is revisited in P1 on the explicit offline-use request
+of 2026-12-21.
 
 ### Domain terms (normative)
 
@@ -269,6 +270,159 @@ and `max_lead_minutes`:
 - Scope: **no API or UI reads these fields yet**; the collector, Redis usage and stores
   are unchanged. Data foundation only.
 
+### D2 - Hourly dispersion read API (DB-only, 90 UTC days)
+
+`GET /api/stops/{stop_id}/dispersion?service=<service_no>` reads the D1 fields back for one
+stop + service over the same fixed 90-day product window as C2. `service` is required and
+non-blank (422 otherwise), both filters use stop + service, and it never falls back to git
+rollups, `latest.json` or Redis. Without a database: `source = "unavailable"`, empty hours
+and null coverage shares.
+
+- Each UTC-hour row carries `samples`, `valid_samples`, `coverage_share`
+  (`valid_samples / samples`, null when not computable), `dispersion_recorded`
+  (`valid_samples is not null`) and the four D1 summaries passed through unchanged.
+- **NULL is not recorded** (a row rolled up before D1, or no valid state) and is never
+  coerced to 0, backfilled or counted as a valid sample. `valid_samples = 0` is a recorded
+  zero and stays distinguishable.
+- Coverage metadata: `hour_rows`, `hours_with_dispersion` (`valid_samples > 0`),
+  `legacy_null_hours`, `zero_valid_hours`, total `samples` / `valid_samples`,
+  `hour_share_with_dispersion`, `sample_share_valid`; `insufficient_data` when no hour has
+  a valid state.
+- Percentiles are per-hour continuous percentiles and cannot be pooled honestly into a
+  window percentile, so none is invented. Recorded ETA prediction dispersion only - not
+  actual arrivals or vehicle location, and not a measure of service reliability.
+
+```json
+{
+  "source": "db | unavailable", "stop_id": "54621", "service": "71",
+  "window_days": 90, "window_start": "<UTC ISO>", "bucket": "UTC hour",
+  "lead_bounds_minutes": [0, 180], "null_meaning": "<never zero, never backfilled>",
+  "hour_rows": 0, "hours_with_dispersion": 0, "legacy_null_hours": 0,
+  "zero_valid_hours": 0, "samples": 0, "valid_samples": 0,
+  "coverage": {"hour_rows": 0, "hours_with_dispersion": 0, "legacy_null_hours": 0,
+               "hour_share_with_dispersion": null, "sample_share_valid": null},
+  "insufficient_data": true, "methodology": "<...>",
+  "hours": [{"hour": "<UTC ISO>", "samples": 0, "valid_samples": null,
+             "coverage_share": null, "dispersion_recorded": false,
+             "min_lead_minutes": null, "stddev_lead_minutes": null,
+             "p50_lead_minutes": null, "p90_lead_minutes": null}]
+}
+```
+
+### D3 - ETA-prediction consistency lab (DB-only)
+
+`GET /api/consistency?days=<1..365>` (default 30) aggregates `hourly_stats` dispersion per
+service over the window: valid samples, hour rows, legacy null hours, distinct stops,
+sample-weighted mean stddev / p50 / p90, `spread_p90_minus_p50_minutes` (difference of the
+means) and `relative_spread` (weighted mean stddev / weighted mean p50 - a ratio of means,
+lower = more consistent recorded predictions).
+
+- Three coverage states by valid samples per service: **< 7 collecting** (suppressed, no
+  score returned), **7-29 preliminary** (score shown, not ranked), **>= 30 rankings**
+  (ranked by relative spread, then stddev, then service).
+- Lab state: `rankings` if any service is ranked, else `preliminary` if any is scored,
+  else `collecting`. Every returned row carries samples, hour rows and stops; the window is
+  in the response and in every row's state cell. Suppressed services are excluded from
+  `rows` and counted in `suppressed_services`.
+- No DB: `source = "unavailable"`, lab state `collecting`, no rows. Recorded ETA
+  prediction dispersion only - never actual bus arrivals, service reliability or vehicle
+  location.
+
+```json
+{
+  "source": "db | unavailable", "days": 30, "window_start": "<UTC ISO>",
+  "min_score_samples": 7, "min_rank_samples": 30,
+  "coverage": {"state": "collecting | preliminary | rankings",
+               "services_with_rows": 0, "services_with_score": 0,
+               "ranked_services": 0, "preliminary_services": 0,
+               "collecting_services": 0, "samples": 0},
+  "suppressed_services": 0,
+  "rows": [{"service_no": "71", "samples": 0, "hour_rows": 0, "legacy_null_hours": 0,
+            "stops": 0, "weighted_mean_stddev_minutes": null,
+            "weighted_mean_p50_minutes": null, "weighted_mean_p90_minutes": null,
+            "spread_p90_minus_p50_minutes": null, "relative_spread": null,
+            "coverage_state": "preliminary", "rank": null}],
+  "methodology": "<...>"
+}
+```
+
+UI: an "ETA-prediction consistency lab" panel with a 7/30/90-day selector, a state line
+naming the window and thresholds, and a table (rank, service, samples, hours, stops, mean
+stddev, mean p50, mean p90, relative spread, state · window). No row under 7 samples is
+rendered, and no copy presents it as a measure of how reliably buses arrive.
+
+### P1 - Installable PWA with saved views and offline fallback
+
+The deferred PWA non-goal is revisited on the explicit offline-use request of 2026-12-21.
+Scope: saved stop/service views stay usable offline, with clearly stale data.
+
+- **Assets**: `web/manifest.webmanifest` (name, standalone, `start_url`/`scope` `/`,
+  theme `#087d8f`, 192/512 PNG icons in `web/icons/`), `web/sw.js` served from the root
+  scope with `no-cache`, and the shell/manifest/icons served by the backend.
+- **Service worker**: cache-first for the same-origin app shell/static assets;
+  network-first for `/api/*` GETs, falling back to the last cached response on failure and
+  marking it `X-SGBus-Cache: stale` (only OK responses are cached; cross-origin requests
+  are untouched). Activation deletes old cache versions and claims clients; a
+  `SKIP_WAITING` message activates a waiting worker.
+- **Saved views**: `{stopId, stopName, service, savedAt}` list in `localStorage` (max 20,
+  deduped by stop + service) with load/remove. Saving and startup warm the arrivals call
+  and, for a service, trend/frequency/history into the service-worker cache. The last
+  viewed stop is remembered.
+- **Offline/stale badge**: shown when `navigator.onLine` is false or a stale API response
+  was served, carrying the last known ETA snapshot timestamp (persisted). It never shows a
+  fabricated timestamp.
+- **Install/update**: `beforeinstallprompt` is captured and offered as an "Install app"
+  button (`appinstalled` clears it); `updatefound`/`statechange` shows a Refresh prompt,
+  Refresh activates the waiting worker, and `controllerchange` reloads once (loop-guarded).
+- **Honesty**: offline data is labelled stale/last known; the recorded-ETA disclaimer and
+  V7 (never a vehicle position or confirmed arrival) are unchanged.
+
+### M1 - Monitoring status surface
+
+`GET /api/monitoring` (rendered by a Monitoring panel) reports only observable values:
+
+- **collection**: latest snapshot, age, freshness state with explicit thresholds
+  (`fresh <= 90 min`, `lagging <= 1200 min`, `stale` beyond; 90 min = 15-min cadence plus
+  jitter, 1200 min = the justified hard limit from observed Actions cron gaps), registry
+  stops, observed stops, coverage share and its basis, raw rows. DB first; without a DB the
+  git/`latest.json` snapshot serves freshness only.
+- **rate_limit**: always an explicit `unavailable` with a reason, because the collector
+  handles HTTP 429s in memory and only logs them - no counter is stored in Postgres, Redis
+  or the archive. No number is invented; a limiter state may only appear if real stored
+  data ever exists.
+- **database**: `pg_database_size` plus `arrivals`/`hourly_stats` relation sizes (DB only).
+- **retention**: hourly min/max/count, observed retention days, oldest raw snapshot. The
+  rollup's last-run result is `unavailable` (printed to Actions logs, not stored) while its
+  retained output is observable.
+- **dispersion**: rows with/without dispersion, legacy null rows, valid samples, latest
+  dispersion hour, days since, share; state `accumulating` when the latest dispersion hour
+  is within 3 days, `stalled` otherwise, `no_data` when `hourly_stats` is empty; failure
+  paths are stated.
+- **Failure paths**: a query failure makes the affected sections `error` with the
+  exception name; nothing is estimated. No DB: `unavailable` with a reason.
+
+### G1 - Ground-truth honesty: observed arrival is not derivable
+
+Question: can the archive produce an observed-arrival ground truth to score ETA
+predictions against? Three distinct evidence attempts, all negative:
+
+1. **Upstream payload** (`scripts/collector.py`, `extract_stop_json`/`rows_for`):
+   `bus.getArrivals` returns per service `next`/`next2`/`next3` ETA timestamps, vehicle
+   type and load only - no vehicle id, coordinates or arrival event.
+2. **Stored data** (`db/schema.sql`; collector `COMPACT_KEYS`): `arrivals` rows are
+   `(snapshot_ts, stop_id, service_no, seq, eta, vehicle_type, load)`; `hourly_stats`
+   aggregates those predictions (samples, avg/max lead, D1 percentiles). No observation
+   column exists in Postgres, the git shards or the rollups.
+3. **Read surfaces** (`backend/app.py` routes): arrivals, history, trend, frequency,
+   dispersion and consistency all derive from recorded ETA states. The closest facts are
+   **ETA elapsed** (`snapshot_ts > eta`, a clock fact) and **inferred appearance** (a
+   hypothesis, never shown as fact). SPEC 2B defines a confirmed arrival as something this
+   archive cannot produce.
+
+Conclusion: not derivable, so no prototype and no score were built. Scoring predictions
+against a fabricated "arrival" would be dishonest; only a future source that observes
+vehicles could supply ground truth.
+
 ### Lens A - planning-area + population (resolved: name-joined, dual-vintage)
 
 - Geometry: existing MP2025 planning areas (`data/planning_areas.geojson`, URA Master Plan 2025,
@@ -332,7 +486,29 @@ route/shape topology only, under this gate:
    a diff check against the pinned source.
 4. Rejected: MapLibre, deck.gl, PMTiles and BusRouter's PWA/service-worker stack.
 
-Status: reference only. No topology task is unblocked by this spec.
+Status (2026-12-21): gate passed and A5 delivered. The smallest topology artifacts are
+vendored from the pinned snapshot - `data/topology/stops.min.json` (317,399 B, sha256
+`d277f9c51172fc89d816322683861de4fc27daa154bdd0e237555979a2dd3145`) and
+`data/topology/services.min.json` (256,786 B, sha256
+`91ec583529050452e2e8510ff2eafe0d23da6f78e690481585340cc36fd1b60f`) - with provenance and
+attribution in `data/topology/PROVENANCE.md` (BusRouter SG `e414a25...` / sgbusdata
+`efd1499...`, retrieved 2026-12-20; LTA data under SODL v1.0, not MIT; OneMap-patched
+geometry not included; OSM basemap attribution). Hashes are verified again at request time.
+
+### Service topology API + UI (A5, 2026-12-21)
+
+`GET /api/topology/services` lists the 605 pinned services (naturally sorted, with pattern
+counts). `GET /api/topology/services/{service}` returns one service's patterns in travel
+order - array order is the order, pattern indexes align with upstream `services.min.json` -
+each stop carrying code, name, road and lat/lng, plus snapshot revision/hash metadata.
+Both endpoints re-verify the pinned SHA-256 of both artifacts before serving (HTTP 503 on
+mismatch or a missing file), validate the schema (5,210 stops, 605 services, 802 patterns,
+every route stop known; HTTP 503 on violation), never query the DB, Redis or the network,
+and carry no ETA, arrival, frequency, reliability or vehicle fields.
+
+UI: a compact "Service topology" panel with a service selector, a lazy per-service request,
+an ordered stop list per pattern and a Leaflet overlay (polyline plus stop markers), always
+labelled as static stop order - not live and not ETA. `vercel.json` bundles both artifacts.
 
 ### API contract - `GET /api/access` (new, read-only, no DB)
 
@@ -435,10 +611,19 @@ code.
 - A4: SUPERSEDED 2026-12-19 by the name-joined dual-vintage decision (1C) — no mapping file,
   no allocation weights. Kept only as the record that a boundary-correspondence mapping was
   considered and is not required.
-- A5: BusRouter topology spike — record version/licence/hash, build a local topology artefact,
-  run the diff check; no user-facing change. Blocked-by: B3.
+- A5: DONE 2026-12-21 - topology artifacts vendored and verified, provenance recorded,
+  `GET /api/topology/services[/{service}]` hash/schema-checked, Service topology panel
+  (ordered list + Leaflet overlay, non-live/non-ETA). Blocked-by: B3 (resolved).
 - A6: Proof + rollout — run the gates below and deploy in rollout order. Blocked-by: A1-A3
   (A5 optional).
+
+### Read-surface tasks (2026-12-21; the watchdog track is excluded - owned elsewhere)
+
+- D2: dispersion read API with typed rows and coverage/null metadata - done.
+- D3: consistency lab API + UI with the 7/30 sample gates - done.
+- P1: PWA, saved views, offline/stale badge, install and update prompts - done.
+- M1: monitoring endpoint + panel - done.
+- G1: ground-truth honesty evidence - done, no prototype (not derivable).
 
 ## Verification
 
@@ -448,6 +633,10 @@ code.
 | DB path | same with `DATABASE_URL` → rows in Postgres; `/api/stops/54621/arrivals` returns them |
 | Backend | `GET /health`, `/api/stats`, `/api/stops` on :18080 |
 | CI | `.github/workflows/ci.yml`: py_compile + live one-stop collector smoke |
+| Dispersion read API | `GET /api/stops/54621/dispersion?service=71`; unit fixtures + PG integration (`tests/test_read_surfaces.py`, `tests/test_integration.py`) |
+| Consistency lab | `GET /api/consistency?days=30`; collecting/preliminary/rankings fixtures |
+| PWA | manifest/SW markup tests; the SW marks cache fallbacks stale |
+| Monitoring | `GET /api/monitoring`; unavailable/error paths asserted, no invented rate-limit value |
 | Cron | Actions `collect` run every 15 min; JSON-fallback commits only when no DB secret |
 
 ## A-series acceptance criteria
@@ -461,7 +650,19 @@ code.
 7. `/api/explorer` and `/api/explorer/boundary` contracts unchanged (existing tests pass).
 8. Full suite: existing 43 unittest (1 PG skip) plus the new tests pass; no CI workflow change.
 9. Selected-stop board always shows capture timestamp, source and "Prediction snapshot - not vehicle location." (or "no recorded snapshot" + source when empty); no vehicle map, marker or position API.
-10. PWA absence regression: no manifest link or file, no service-worker registration or file.
+10. PWA presence: manifest link and file with 192/512 icons, root-scope service worker
+    registration and file; cache-first shell, network-first API with a stale-marked cache
+    fallback; saved views, offline badge, install and update prompt hooks exist. No push
+    notifications. The board still shows the recorded-ETA disclaimer.
+11. D2: dispersion rows pass NULL through unchanged (never 0), report raw/rollup coverage,
+    and no percentile is pooled across hours.
+12. D3: collecting (< 7) rows are suppressed, 7-29 rows are preliminary and unranked,
+    >= 30 rows are ranked; every rendered score shows samples and the window; no copy
+    presents it as a measure of how reliably buses arrive.
+13. M1: rate limit is `unavailable` with a reason unless real stored data exists; DB size,
+    retention output and dispersion accumulation are reported only from real queries;
+    a query failure is an explicit error, never an estimate.
+14. G1: no API or UI claims an observed arrival, and no score is computed against one.
 
 ## A-series proof gates (all required before A6 is done)
 
@@ -495,7 +696,7 @@ code.
   bundled with `_meta` (publisher, dataset id, vintages, retrieved date, licence, raw CSV
   sha256) and the 55 planning-area totals; 55/55 exact uppercase name match.
 - **B2**: RESOLVED 2026-12-19 - exact uppercase name join replaces the mapping; per-10k is allowed under the dual-vintage labels and mismatch note.
-- **B3**: BusRouter topology version/licence/hash are not recorded; the gate is not passed.
+- **B3**: RESOLVED 2026-12-21 (A5) - BusRouter revisions, artifact URLs/hashes, retrieval date and licence findings are recorded in `data/topology/PROVENANCE.md`; the snapshot is reproducible from those pins and passes hash + schema checks.
 
 ## Risks
 
@@ -525,3 +726,6 @@ code.
   overstates access because it ignores barriers and the walking network (mitigated: exact name
   plus the "does not mean" list). No new source can silently replace either: the vintage rule
   and the glossary are invariants V6-V8.
+- Offline PWA cache risk: a cached ETA board can outlive its data. Mitigated by the stale
+  badge with the last-known snapshot timestamp, network-first API reads, and never caching
+  error responses; the cache is not a store of record.

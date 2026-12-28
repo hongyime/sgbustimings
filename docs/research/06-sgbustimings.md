@@ -94,3 +94,28 @@ Frontend sitemap (single page): header (bus icon + stats strip) → stop picker 
 - 500k req/day from GitHub Actions IPs may throttle/block — monitored via collector `errors=` + workflow logs; fallbacks: shard rotation, lower concurrency (§6).
 - Free-tier Postgres ceiling (§6) — plan upgrade or L390 self-host before rollups outgrow it.
 - GeoJSON/DataMall-derived stop names © LTA via BusRouter — attribution retained in README/spec; no redistribution concerns beyond that.
+
+## 11. Ground-truth honesty (2026-12-21): observed arrival is not derivable
+
+Question: can this archive produce an observed-arrival ground truth (a bus actually at
+the stop) to score ETA predictions against? Three distinct evidence attempts, all negative:
+
+1. **Upstream payload** - `scripts/collector.py` (`extract_stop_json`, `rows_for`): the
+   `bus.getArrivals` tRPC response exposes per service `next`/`next2`/`next3` ETA
+   timestamps, vehicle type and load. There is no vehicle id, coordinate, odometer or
+   arrival event in the payload.
+2. **Stored data** - `db/schema.sql` and the collector's `COMPACT_KEYS`: `arrivals` rows
+   are `(snapshot_ts, stop_id, service_no, seq, eta, vehicle_type, load)`, and
+   `hourly_stats` aggregates those predictions (samples, avg/max lead, dispersion
+   percentiles). The git shards/rollups carry the same fields. No observation column
+   exists anywhere in the stores.
+3. **Read surfaces** - `backend/app.py` routes (`/arrivals`, `/history`, `/trend`,
+   `/frequency`, `/dispersion`, `/consistency`, `/monitoring`): every value derives from
+   recorded ETA states. The closest facts are *ETA elapsed* (`snapshot_ts > eta`, a clock
+   fact) and *inferred appearance* (a hypothesis about the same vehicle, never shown as
+   fact). `SPEC.md` section 2B defines a confirmed arrival as something this archive
+   cannot produce.
+
+Conclusion: not derivable, so no prototype and no score were built. Scoring predictions
+against a fabricated "arrival" would be dishonest; only a future source that observes
+vehicles could supply ground truth.

@@ -253,5 +253,129 @@ class CollectorDbIntegrationTests(unittest.TestCase):
         self.assertTrue(other_freq["insufficient_data"])
 
 
+@unittest.skipUnless(DB_URL, "TEST_DATABASE_URL not set (ephemeral PG required)")
+class ReadSurfaceDbIntegrationTests(unittest.TestCase):
+    INSERT_HOURLY = (
+        "INSERT INTO hourly_stats(stop_id, service_no, hour, samples, avg_lead_minutes, "
+        "max_lead_minutes, valid_samples, min_lead_minutes, stddev_lead_minutes, "
+        "p50_lead_minutes, p90_lead_minutes) "
+        "VALUES ('54621', %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)")
+
+    @classmethod
+    def setUpClass(cls):
+        import psycopg
+
+        with psycopg.connect(DB_URL) as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "DROP TABLE IF EXISTS hourly_stats, arrivals, services, stops CASCADE")
+                cur.execute((ROOT / "db" / "schema.sql").read_text(encoding="utf-8"))
+            conn.commit()
+
+    def _seed(self):
+        import psycopg
+
+        base = datetime.now(timezone.utc).replace(
+            minute=0, second=0, microsecond=0) - timedelta(hours=5)
+        now = datetime.now(timezone.utc)
+        with psycopg.connect(DB_URL) as conn:
+            with conn.cursor() as cur:
+                cur.execute("DELETE FROM hourly_stats")
+                cur.execute("DELETE FROM arrivals")
+                cur.execute(
+                    "INSERT INTO stops(stop_id, name, lat, lng) "
+                    "VALUES ('54621', 'Blk 223', 1.3659, 103.8377) "
+                    "ON CONFLICT (stop_id) DO NOTHING")
+                cur.execute(
+                    "INSERT INTO services(service_no) VALUES ('71'), ('10') "
+                    "ON CONFLICT DO NOTHING")
+                cur.execute(self.INSERT_HOURLY,
+                            ("71", base, 5, 20.0, 30.0, 4, 10.0, 5.0, 20.0, 28.0))
+                cur.execute(self.INSERT_HOURLY,
+                            ("71", base + timedelta(hours=1), 3, 15.0, 40.0,
+                             None, None, None, None, None))
+                for offset in range(5):
+                    cur.execute(self.INSERT_HOURLY,
+                                ("10", base + timedelta(hours=offset), 7, 18.0, 25.0,
+                                 7, 12.0, 3.0, 18.0, 24.0))
+                cur.execute(
+                    "INSERT INTO arrivals(snapshot_ts, stop_id, service_no, seq, eta) "
+                    "VALUES (%s, '54621', '71', 1, %s)",
+                    (now, now + timedelta(minutes=8)))
+            conn.commit()
+        return base
+
+    def _client(self):
+        try:
+            from fastapi.testclient import TestClient
+        except ImportError:
+            self.skipTest("httpx/FastAPI TestClient deps not installed")
+        os.environ["DATABASE_URL"] = DB_URL
+        sys.path.insert(0, str(ROOT / "backend"))
+        sys.modules.pop("app", None)
+        import app as backend_app
+
+        return TestClient(backend_app.app)
+
+    def test_dispersion_reads_real_rows_and_keeps_legacy_nulls(self):
+        import psycopg
+
+        base = self._seed()
+        client = self._client()
+        body = client.get(
+            "/api/stops/54621/dispersion", params={"service": "71"}).json()
+        self.assertEqual(body["source"], "db")
+        self.assertEqual(body["hour_rows"], 2)
+        self.assertEqual(body["hours_with_dispersion"], 1)
+        self.assertEqual(body["legacy_null_hours"], 1)
+        self.assertEqual((body["valid_samples"], body["samples"]), (4, 8))
+        self.assertEqual(body["coverage"]["hour_share_with_dispersion"], 0.5)
+        self.assertEqual(body["coverage"]["sample_share_valid"], 0.5)
+        legacy = [h for h in body["hours"] if h["valid_samples"] is None][0]
+        self.assertIsNone(legacy["stddev_lead_minutes"])
+        self.assertIsNone(legacy["p50_lead_minutes"])
+        self.assertFalse(legacy["dispersion_recorded"])
+        with psycopg.connect(DB_URL) as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT valid_samples FROM hourly_stats "
+                    "WHERE stop_id = '54621' AND service_no = '71' AND hour = %s",
+                    (base + timedelta(hours=1),))
+                self.assertIsNone(cur.fetchone()[0])  # read-only: never backfilled
+
+    def test_consistency_aggregates_real_dispersion_and_suppresses_low_samples(self):
+        self._seed()
+        client = self._client()
+        body = client.get("/api/consistency", params={"days": 30}).json()
+        self.assertEqual(body["source"], "db")
+        self.assertEqual(body["coverage"]["state"], "rankings")
+        self.assertEqual(body["suppressed_services"], 1)
+        by = {row["service_no"]: row for row in body["rows"]}
+        self.assertEqual(by["10"]["samples"], 35)
+        self.assertEqual(by["10"]["rank"], 1)
+        self.assertEqual(by["10"]["weighted_mean_p50_minutes"], 18.0)
+        self.assertEqual(by["10"]["weighted_mean_stddev_minutes"], 3.0)
+        self.assertEqual(by["10"]["relative_spread"], round(3.0 / 18.0, 3))
+        self.assertNotIn("71", by)
+
+    def test_monitoring_reports_observable_sections_only(self):
+        self._seed()
+        client = self._client()
+        body = client.get("/api/monitoring").json()
+        self.assertEqual(body["source"], "db")
+        self.assertEqual(body["collection"]["status"], "fresh")
+        self.assertEqual(body["collection"]["observed_stops"], 1)
+        self.assertGreater(body["database"]["db_size_bytes"], 0)
+        self.assertEqual(body["retention"]["hourly_rows"], 7)
+        self.assertIsNotNone(body["retention"]["observed_retention_days"])
+        self.assertEqual(body["retention"]["rollup_last_run"]["status"], "unavailable")
+        self.assertEqual(body["dispersion"]["status"], "accumulating")
+        self.assertEqual(body["dispersion"]["rows_with_dispersion"], 6)
+        self.assertEqual(body["dispersion"]["legacy_null_rows"], 1)
+        self.assertEqual(body["dispersion"]["valid_samples"], 39)
+        self.assertEqual(body["rate_limit"]["status"], "unavailable")
+        self.assertIsNone(body["rate_limit"]["signal"])
+
+
 if __name__ == "__main__":
     unittest.main()

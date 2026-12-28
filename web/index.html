@@ -4,6 +4,9 @@
 <meta charset="utf-8" >
 <meta name="viewport" content="width=device-width, initial-scale=1" >
 <title>SG Bus Timings</title>
+<link rel="manifest" href="/manifest.webmanifest" >
+<meta name="theme-color" content="#087d8f" >
+<link rel="apple-touch-icon" href="/icons/icon-192.png" >
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'><rect x='6' y='6' width='36' height='30' rx='6' fill='%230f7a8f'/><circle cx='15' cy='38' r='3.5' fill='%231f2935'/><circle cx='33' cy='38' r='3.5' fill='%231f2935'/></svg>" >
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin >
 <style>
@@ -26,23 +29,31 @@
   .explorer-layout { display:grid; gap:var(--space-3); margin-top:var(--space-3); } .explorer-map { height:420px; } .area-detail { border:1px solid var(--line); border-radius:var(--radius-sm); padding:var(--space-3); background:var(--surface-raised); } .area-detail h3 { margin:0; font-size:1rem; } .area-detail dl { display:grid; grid-template-columns:auto 1fr; gap:.25rem .8rem; margin:var(--space-2) 0; font-size:.9rem; } .area-detail dt { color:var(--muted); font-weight:700; } .area-detail dd { margin:0; font-variant-numeric:tabular-nums; } .area-detail details { margin-top:var(--space-2); font-size:.84rem; color:var(--muted); }
   .legend { display:flex; flex-wrap:wrap; gap:var(--space-2) var(--space-3); align-items:center; margin-top:var(--space-2); color:var(--muted); font-size:.84rem; } .legend .swatch { display:inline-flex; align-items:center; gap:.35rem; } .legend .swatch i { width:1.1rem; height:.9rem; border-radius:2px; border:1px solid var(--line); display:inline-block; }
   .area-browse { margin-top:var(--space-3); } .area-browse summary { cursor:pointer; font-weight:700; } .area-browse table { margin-top:var(--space-2); font-size:.88rem; } .area-browse th { position:sticky; top:0; background:var(--surface); } .area-browse button { padding:.05rem .2rem; border:0; min-height:auto; background:none; color:var(--teal-strong); font-weight:700; text-decoration:underline; } .vintage-tag { color:var(--muted); font-size:.72rem; font-weight:400; } .table-scroll { overflow-x:auto; } .trend-block { margin-top:var(--space-4); } .trend-block h3 { margin:0; font-size:1rem; } .trend-block caption { caption-side:top; padding-bottom:var(--space-1); color:var(--muted); font-size:.8rem; text-align:left; }
+  .stale-badge { background:var(--alert-surface); color:var(--alert); font-weight:700; } .saved-views { margin-top:var(--space-3); } .saved-views ul { display:grid; gap:var(--space-1); margin:var(--space-2) 0 0; padding:0; list-style:none; } .saved-views li { display:flex; flex-wrap:wrap; gap:var(--space-2); align-items:center; } .saved-views .view-label { flex:1 1 14rem; min-width:0; overflow-wrap:anywhere; } .saved-views button { min-height:auto; padding:.2rem .5rem; } .monitor-grid { display:grid; gap:var(--space-2); margin-top:var(--space-2); } .monitor-card { padding:var(--space-2); border:1px solid var(--line); border-radius:var(--radius-sm); background:var(--surface-raised); } .monitor-card h3 { display:flex; flex-wrap:wrap; gap:var(--space-2); align-items:center; margin:0 0 .2rem; font-size:.9rem; } .monitor-card dl { display:grid; grid-template-columns:auto 1fr; gap:.15rem .6rem; margin:0; font-size:.84rem; } .monitor-card dt { color:var(--muted); font-weight:700; } .monitor-card dd { margin:0; overflow-wrap:anywhere; }
   @media (min-width:60rem) { .explorer-layout { grid-template-columns:minmax(0,1.6fr) minmax(18rem,1fr); align-items:start; } }
   @media (max-width:40rem) { .masthead,main { padding:var(--space-3); } .section-nav { padding-inline:var(--space-3); } .panel-inner { padding:var(--space-3); } .control-row { grid-template-columns:1fr; } th,td { padding:.45rem; } .explorer-map { height:300px; } }
+  .topology-layout { display:grid; gap:var(--space-3); margin-top:var(--space-3); } .topology-map { height:320px; } .topology-list { min-width:0; display:grid; gap:var(--space-3); } .topology-pattern { border:1px solid var(--line); border-radius:var(--radius-sm); padding:var(--space-3); background:var(--surface-raised); } .topology-pattern h3 { margin:0 0 var(--space-2); font-size:.95rem; } .topology-stops { margin:0; padding-left:1.5rem; font-size:.86rem; columns:2; column-gap:var(--space-4); } .topology-stops li { padding:.1rem 0; break-inside:avoid; } .topology-stops .stop-code { color:var(--muted); font-variant-numeric:tabular-nums; } .topology-stops .stop-road { color:var(--muted); font-size:.8rem; }
+  @media (min-width:60rem) { .topology-layout { grid-template-columns:minmax(0,1.2fr) minmax(20rem,1fr); align-items:start; } .topology-map { height:420px; } }
+  @media (max-width:40rem) { .topology-stops { columns:1; } }
 </style>
 </head>
 <body>
 <a class="skip-link" href="#content">Skip to arrivals</a>
 <header class="site-header">
   <div class="masthead"><svg class="brand-mark" width="34" height="34" viewBox="0 0 48 48" aria-hidden="true"><rect x="6" y="6" width="36" height="30" rx="6" fill="#fff"/><rect x="10" y="10" width="28" height="11" rx="2" fill="#0f7a8f"/><rect x="10" y="25" width="28" height="4" rx="2" fill="#6caebb"/><circle cx="15" cy="38" r="3.5" fill="#1f2935"/><circle cx="33" cy="38" r="3.5" fill="#1f2935"/><circle cx="14" cy="31.5" r="2" fill="#dd5e5e"/><circle cx="34" cy="31.5" r="2" fill="#dd5e5e"/></svg><div><h1>SG Bus Timings</h1><p class="sub">Recorded ETA state and prediction history for Singapore bus stops.</p></div></div>
-  <nav class="section-nav" aria-label="Page sections"><a href="#explorer">Explorer</a><a href="#finder">Find a stop</a><a href="#arrivals-panel">ETA state</a><a href="#network">Map</a><a href="#history">History</a></nav>
+  <nav class="section-nav" aria-label="Page sections"><a href="#explorer">Explorer</a><a href="#finder">Find a stop</a><a href="#arrivals-panel">ETA state</a><a href="#network">Map</a><a href="#history">History</a><a href="#topology">Topology</a><a href="#consistency">Consistency</a><a href="#monitoring">Monitoring</a></nav>
 </header>
 <main id="content">
+  <div id="swUpdate" class="request-error" role="status" aria-live="polite" hidden><span>A new version of the app is ready.</span><button type="button" class="retry" id="swRefresh">Refresh</button></div>
   <section class="panel" aria-label="Network status"><div class="panel-inner"><div class="stats" id="stats" role="status" aria-live="polite">Loading network status…</div></div></section>
   <section class="panel" id="explorer" aria-labelledby="explorer-heading"><div class="panel-inner"><div class="section-heading"><span class="section-index">01</span><h2 id="explorer-heading">Service diversity explorer</h2></div><div class="control-row"><label class="control">Lookback<select id="explorerDays" name="days"><option value="7">Last 7 days</option><option value="30" selected>Last 30 days</option><option value="90">Last 90 days</option><option value="365">Last 365 days</option></select></label><button type="button" id="legendToggle" aria-expanded="false" aria-controls="explorerLegend">Legend</button></div><div class="status-line" id="explorerHint" role="status" aria-live="polite">Loading service diversity…</div><p class="hint" id="populationNote">Population comparison loads with the explorer.</p><p class="hint" id="proxyNote"><strong>400 m straight-line stop-access proxy</strong> - straight-line stop proximity only, not walking distance, network distance, catchment population, service frequency or vehicle location. Neighbours are other registry stops within 400 m by haversine distance; share is over stops with coordinates; median nearest-stop distance is null when no stop in the area has a measurable nearest stop.</p><div class="explorer-layout"><section id="explorerMap" class="map explorer-map" aria-label="Planning area service diversity map"></section><aside id="areaDetail" class="area-detail" aria-labelledby="areaDetailHeading" hidden><h3 id="areaDetailHeading" tabindex="-1">Planning area</h3><dl id="areaDetailBody"></dl><details><summary>Methodology &amp; confidence</summary><p id="areaMethodology"></p></details></aside></div><div id="explorerLegend" class="legend" role="group" hidden aria-label="Service diversity legend"></div><details class="area-browse"><summary>Browse all planning areas as a list</summary><div class="table-scroll"><table><caption class="sr-only">Planning areas with service diversity for the selected lookback, plus population (GHS2025/MP2019 on URA MP2019 area names) and stops per 10k compared against URA MP2025 geometry, and the 400 m straight-line stop-access proxy (straight-line stop proximity, not walking distance or catchment)</caption><thead><tr><th scope="col">Area</th><th scope="col">Services</th><th scope="col">Stops</th><th scope="col">Population (GHS2025/MP2019)</th><th scope="col">Stops per 10k</th><th scope="col">Stops with neighbour ≤400 m (share)</th><th scope="col">Median nearest stop (m)</th><th scope="col">Confidence</th></tr></thead><tbody id="areaList"></tbody></table></div></details></div></section>
-  <section class="panel" id="finder" aria-labelledby="finder-heading"><div class="panel-inner"><div class="section-heading"><span class="section-index">02</span><h2 id="finder-heading">Find a bus stop</h2></div><div class="control-row"><label class="control">Bus stop<select id="stopSelect" name="stop" disabled><option value="">Loading stops…</option></select></label><label class="control">Filter stops<input id="stopFilter" name="stop-filter" type="search" autocomplete="off" placeholder="Stop code or name" ></label></div><div class="status-line" id="sourceHint" role="status" aria-live="polite">Loading stop directory…</div></div></section>
-  <section class="panel" id="arrivals-panel" aria-labelledby="arrivals-heading"><div class="panel-inner"><div class="section-heading"><span class="section-index">03</span><h2 id="arrivals-heading">Recorded ETA state</h2></div><p class="hint" id="boardMeta"><strong>Recorded ETA state</strong> · <span id="boardSnapshot">No snapshot selected</span> · <span id="boardSource">Source: unavailable</span> · <strong>Prediction snapshot - not vehicle location.</strong></p><div id="arrivals" class="board" role="status" aria-live="polite">Choose a stop to see its recorded ETA state.</div><div class="trend-block"><h3 id="trendHeading">Predicted wait trend</h3><p class="hint" id="trendHint" role="status" aria-live="polite">Select a stop to see its recorded ETA lead over the last 7 UTC days.</p><div class="table-scroll"><table id="trendTable" hidden><caption>Weighted average recorded ETA lead per UTC day - recorded predictions only, not actual arrivals or reliability. Rollup samples are hourly averages only (no percentile or per-sample detail).</caption><thead><tr><th scope="col">UTC day</th><th scope="col">Samples</th><th scope="col">Raw rows</th><th scope="col">Rollup samples</th><th scope="col">Weighted avg lead (min)</th></tr></thead><tbody id="trendBody"></tbody></table></div></div><div class="trend-block"><h3 id="frequencyHeading">Recorded prediction availability by hour</h3><p class="hint" id="frequencyHint" role="status" aria-live="polite">Select a stop to see in which UTC hours this service has recorded ETA prediction states.</p><div class="table-scroll"><table id="frequencyTable" hidden><caption>Recorded ETA prediction states per UTC hour over 90 UTC days - recorded predictions only, not actual buses, arrivals, frequency or headway. Rollup samples are hourly averages only.</caption><thead><tr><th scope="col">UTC hour</th><th scope="col">Samples</th><th scope="col">Raw rows</th><th scope="col">Rollup samples</th><th scope="col">Active UTC days</th><th scope="col">Avg prediction states/active day</th></tr></thead><tbody id="frequencyBody"></tbody></table></div></div><div class="service-row" id="serviceRow" role="group" aria-label="Choose a service for history"></div></div></section>
+  <section class="panel" id="finder" aria-labelledby="finder-heading"><div class="panel-inner"><div class="section-heading"><span class="section-index">02</span><h2 id="finder-heading">Find a bus stop</h2></div><div class="control-row"><label class="control">Bus stop<select id="stopSelect" name="stop" disabled><option value="">Loading stops…</option></select></label><label class="control">Filter stops<input id="stopFilter" name="stop-filter" type="search" autocomplete="off" placeholder="Stop code or name" ></label></div><div class="status-line" id="sourceHint" role="status" aria-live="polite">Loading stop directory…</div><div class="saved-views"><div class="control-row"><button type="button" id="saveView">Save current stop/service view</button><button type="button" id="installApp" hidden>Install app</button></div><p class="hint" id="savedViewsHint" role="status" aria-live="polite">No saved views yet. Save a stop/service to reopen it offline.</p><ul id="savedViewsList"></ul></div></div></section>
+  <section class="panel" id="arrivals-panel" aria-labelledby="arrivals-heading"><div class="panel-inner"><div class="section-heading"><span class="section-index">03</span><h2 id="arrivals-heading">Recorded ETA state</h2></div><p class="hint" id="boardMeta"><strong>Recorded ETA state</strong> · <span id="boardSnapshot">No snapshot selected</span> · <span id="boardSource">Source: unavailable</span> · <strong>Prediction snapshot - not vehicle location.</strong> <span id="offlineBadge" class="badge stale-badge" role="status" hidden>Offline</span></p><div id="arrivals" class="board" role="status" aria-live="polite">Choose a stop to see its recorded ETA state.</div><div class="trend-block"><h3 id="trendHeading">Predicted wait trend</h3><p class="hint" id="trendHint" role="status" aria-live="polite">Select a stop to see its recorded ETA lead over the last 7 UTC days.</p><div class="table-scroll"><table id="trendTable" hidden><caption>Weighted average recorded ETA lead per UTC day - recorded predictions only, not actual arrivals or reliability. Rollup samples are hourly averages only (no percentile or per-sample detail).</caption><thead><tr><th scope="col">UTC day</th><th scope="col">Samples</th><th scope="col">Raw rows</th><th scope="col">Rollup samples</th><th scope="col">Weighted avg lead (min)</th></tr></thead><tbody id="trendBody"></tbody></table></div></div><div class="trend-block"><h3 id="frequencyHeading">Recorded prediction availability by hour</h3><p class="hint" id="frequencyHint" role="status" aria-live="polite">Select a stop to see in which UTC hours this service has recorded ETA prediction states.</p><div class="table-scroll"><table id="frequencyTable" hidden><caption>Recorded ETA prediction states per UTC hour over 90 UTC days - recorded predictions only, not actual buses, arrivals, frequency or headway. Rollup samples are hourly averages only.</caption><thead><tr><th scope="col">UTC hour</th><th scope="col">Samples</th><th scope="col">Raw rows</th><th scope="col">Rollup samples</th><th scope="col">Active UTC days</th><th scope="col">Avg prediction states/active day</th></tr></thead><tbody id="frequencyBody"></tbody></table></div></div><div class="service-row" id="serviceRow" role="group" aria-label="Choose a service for history"></div></div></section>
   <section class="panel" id="network" aria-labelledby="network-heading"><div class="panel-inner"><div class="section-heading"><span class="section-index">04</span><h2 id="network-heading">Network map</h2></div><section id="map" class="map" aria-label="Bus stop network map"></section><div class="hint" id="mapHint" role="status" aria-live="polite">Stops are drawn on demand.</div><button type="button" id="showStopsMap" class="retry">Show all stops on map</button></div></section>
   <section class="panel" id="history" aria-labelledby="history-heading"><div class="panel-inner"><div class="section-heading"><span class="section-index">05</span><h2 id="history-heading">Next-bus countdown history</h2></div><div class="history-controls"><label class="control">History range<select id="rangeSelect" name="range"><option value="7" selected>Last 7 days</option><option value="30">Last 30 days</option><option value="90">Last 90 days</option><option value="365">Last 365 days</option></select></label></div><div class="hint" id="chartHint" role="status" aria-live="polite">Select a stop and service to plot predicted minutes to arrival.</div><canvas id="chart" width="900" height="220" role="img" aria-label="Next-bus countdown history chart">Your browser does not support the history chart.</canvas></div></section>
+  <section class="panel" id="consistency" aria-labelledby="consistency-heading"><div class="panel-inner"><div class="section-heading"><span class="section-index">06</span><h2 id="consistency-heading">ETA-prediction consistency lab</h2></div><div class="control-row"><label class="control">Window<select id="consistencyDays" name="consistency-days"><option value="7">Last 7 days</option><option value="30" selected>Last 30 days</option><option value="90">Last 90 days</option></select></label><button type="button" id="consistencyRefresh">Refresh</button></div><div class="status-line" id="consistencyHint" role="status" aria-live="polite">Loading recorded ETA prediction consistency…</div><div class="table-scroll"><table id="consistencyTable" hidden><caption>Recorded ETA prediction dispersion per service - not actual bus arrivals or service reliability. Every score shows its sample count and window; services below the minimum sample threshold are suppressed.</caption><thead><tr><th scope="col">Rank</th><th scope="col">Service</th><th scope="col">Samples</th><th scope="col">Hours</th><th scope="col">Stops</th><th scope="col">Mean within-hour stddev (min)</th><th scope="col">Mean p50 (min)</th><th scope="col">Mean p90 (min)</th><th scope="col">Relative spread</th><th scope="col">State</th></tr></thead><tbody id="consistencyBody"></tbody></table></div></div></section>
+  <section class="panel" id="monitoring" aria-labelledby="monitoring-heading"><div class="panel-inner"><div class="section-heading"><span class="section-index">07</span><h2 id="monitoring-heading">Monitoring</h2></div><div class="status-line" id="monitoringHint" role="status" aria-live="polite">Loading monitoring status…</div><div id="monitoringBody" class="monitor-grid"></div></div></section>
+  <section class="panel" id="topology" aria-labelledby="topology-heading"><div class="panel-inner"><div class="section-heading"><span class="section-index">08</span><h2 id="topology-heading">Service topology</h2></div><div class="control-row"><label class="control">Service<select id="topologyService" name="topology-service" disabled><option value="">Loading services…</option></select></label></div><p class="hint" id="topologyHint" role="status" aria-live="polite">Static stop order from the pinned BusRouter SG snapshot - not live, no ETA, no arrival times or vehicle tracking.</p><div class="topology-layout"><div id="topologyList" class="topology-list"><p class="hint">Choose a service to see its ordered stops.</p></div><section id="topologyMap" class="map topology-map" aria-label="Static service topology map"></section></div></div></section>
 </main>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin></script>
 <script>
@@ -53,15 +64,28 @@
   const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   let allStops = [];
   let currentStopId = "", currentService = "", currentDays = 7;
+  const store = { get(key, fallback) { try { const value = localStorage.getItem(key); return value == null ? fallback : value; } catch { return fallback; } }, set(key, value) { try { localStorage.setItem(key, value); } catch {} }, getJson(key, fallback) { try { const value = JSON.parse(this.get(key, "")); return value ?? fallback; } catch { return fallback; } }, setJson(key, value) { this.set(key, JSON.stringify(value)); } };
+  let lastKnownSnapshot = store.get("sgbus:last-snapshot", ""), staleResponse = false;
   function retryButton(action, label = "Try again") { return `<button class="retry" type="button" data-retry="${action}">${label}</button>`; }
   function setHint(selector, message, error = false) { const node = $(selector); node.classList.toggle("is-error", error); node.textContent = message; }
   function setBoardMeta(snapshotIso, source, loading = false) {
+    if (snapshotIso) { lastKnownSnapshot = snapshotIso; store.set("sgbus:last-snapshot", snapshotIso); }
     $("#boardSnapshot").textContent = snapshotIso ? `Snapshot: ${stamp(snapshotIso)}` : (loading ? "Snapshot: loading" : "No recorded snapshot");
     $("#boardSource").textContent = `Source: ${source || "unavailable"}`;
+    updateOfflineBadge();
+  }
+  function updateOfflineBadge() {
+    const badge = $("#offlineBadge");
+    const offline = !navigator.onLine;
+    const show = offline || staleResponse;
+    badge.hidden = !show;
+    if (!show) return;
+    const when = lastKnownSnapshot ? stamp(lastKnownSnapshot) : "unknown";
+    badge.textContent = `${offline ? "Offline" : "Cached"} - last known ETA snapshot: ${when}`;
   }
   function activatePanel(id) { document.getElementById(id).classList.add("is-active"); }
   function requestError(message, action) { return `<div class="request-error"><span>${esc(message)}</span>${retryButton(action)}</div>`; }
-  async function fetchJson(url) { const resp = await fetch(url); if (!resp.ok) throw new Error(`HTTP ${resp.status}`); return resp.json(); }
+  async function fetchJson(url) { const resp = await fetch(url); if (!resp.ok) throw new Error(`HTTP ${resp.status}`); const data = await resp.json(); if (data && typeof data === "object") data.__cache = resp.headers.get("X-SGBus-Cache") || "network"; return data; }
   async function loadStats() {
     $("#stats").textContent = "Loading network status…";
     try { const s = await fetchJson("/api/stats"); $("#stats").innerHTML = `<span><b>${s.stops}</b> stops</span><span><b>${s.services}</b> services</span><span>latest snapshot: <b>${esc(s.latest_snapshot ?? "—")}</b></span><span>source: ${esc(s.source)}</span>`; }
@@ -74,14 +98,15 @@
     try {
       const data = await fetchJson("/api/stops"); allStops = data.stops; renderStopOptions(data.stops); sel.disabled = !data.stops.length; setHint("#sourceHint", data.stops.length ? `Directory source: ${data.source}` : "No bus stops are available yet.");
       if (!data.stops.length) return;
-      const wanted = new URLSearchParams(location.search).get("stop"); sel.value = data.stops.some((s) => s.stopId === wanted) ? wanted : data.stops[0].stopId; setStopParam(sel.value); await loadArrivals(sel.value);
+      const wanted = new URLSearchParams(location.search).get("stop") || store.get("sgbus:last-view", ""); sel.value = data.stops.some((s) => s.stopId === wanted) ? wanted : data.stops[0].stopId; setStopParam(sel.value); await loadArrivals(sel.value);
     } catch (e) {
       sel.innerHTML = '<option value="">Stops unavailable</option>'; setHint("#sourceHint", `Could not load the stop directory: ${e.message}.`, true); $("#sourceHint").insertAdjacentHTML("beforeend", ` ${retryButton("stops")}`); $("#arrivals").innerHTML = requestError("Choose a retry to load the arrivals board.", "stops"); setHint("#mapHint", "Map is waiting for the stop directory.", true);
     }
   }
   async function loadArrivals(stopId) {
-    currentStopId = stopId; activatePanel("arrivals-panel"); setBoardMeta(null, null, true); $("#arrivals").textContent = `Loading recorded ETA state for stop ${stopId}…`; $("#serviceRow").innerHTML = ""; updateAccessCircle(); resetTrend(); resetFrequency();
-    let data; try { data = await fetchJson(`/api/stops/${stopId}/arrivals`); } catch (e) { clearAccessCircle(); setBoardMeta(null, null); $("#arrivals").innerHTML = requestError(`Could not load recorded ETA state for stop ${stopId}: ${e.message}.`, "arrivals"); return; }
+    currentStopId = stopId; store.set("sgbus:last-view", stopId); activatePanel("arrivals-panel"); setBoardMeta(null, null, true); $("#arrivals").textContent = `Loading recorded ETA state for stop ${stopId}…`; $("#serviceRow").innerHTML = ""; updateAccessCircle(); resetTrend(); resetFrequency();
+    let data; try { data = await fetchJson(`/api/stops/${stopId}/arrivals`); } catch (e) { staleResponse = false; clearAccessCircle(); setBoardMeta(null, null); $("#arrivals").innerHTML = requestError(`Could not load recorded ETA state for stop ${stopId}: ${e.message}.`, "arrivals"); return; }
+    staleResponse = data.__cache === "stale";
     const byService = {}; for (const r of data.arrivals) (byService[r.service_no] ||= []).push(r); const services = Object.keys(byService).sort();
     if (!services.length) { setBoardMeta(null, data.source); $("#arrivals").textContent = "No recorded ETA state for this stop yet. Try another stop or check again shortly."; $("#chartHint").textContent = "Select a service when recorded ETA state is available to view history."; return; }
     setBoardMeta(data.arrivals[0].snapshot_ts, data.source);
@@ -192,7 +217,7 @@
     const el = circle.getElement(); if (el) el.setAttribute("aria-hidden", "true");
     window._accessCircle = circle;
   }
-  document.addEventListener("click", (e) => { const action = e.target.dataset.retry; if (!action) return; if (action === "stats") loadStats(); if (action === "stops") loadStops(); if (action === "arrivals" && currentStopId) loadArrivals(currentStopId); if (action === "history" && currentStopId && currentService) loadChart(currentStopId, currentService, currentDays); if (action === "trend" && currentStopId && trendService) loadTrend(currentStopId, trendService); if (action === "frequency" && currentStopId && frequencyService) loadFrequency(currentStopId, frequencyService); if (action === "map" && allStops.length) drawMap(allStops); if (action === "explorer") initExplorer(); });
+  document.addEventListener("click", (e) => { const action = e.target.dataset.retry; if (!action) return; if (action === "stats") loadStats(); if (action === "stops") loadStops(); if (action === "arrivals" && currentStopId) loadArrivals(currentStopId); if (action === "history" && currentStopId && currentService) loadChart(currentStopId, currentService, currentDays); if (action === "trend" && currentStopId && trendService) loadTrend(currentStopId, trendService); if (action === "frequency" && currentStopId && frequencyService) loadFrequency(currentStopId, frequencyService); if (action === "map" && allStops.length) drawMap(allStops);   if (action === "explorer") initExplorer(); if (action === "consistency") loadConsistency(); if (action === "monitoring") loadMonitoring(); });
   const AREA_DAYS = [7, 30, 90, 365], DIV_STEPS = 5;
   const cssToken = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
   const pretty = (s) => String(s ?? "").toLowerCase().replace(/(^|\s)\w/g, (c) => c.toUpperCase());
@@ -364,11 +389,203 @@
     const button = e.target.closest("button[data-area]");
     if (button) selectArea(button.dataset.area, { focus: true });
   });
+  const SAVED_VIEWS_KEY = "sgbus:saved-views";
+  const savedViews = () => store.getJson(SAVED_VIEWS_KEY, []);
+  function renderSavedViews() {
+    const views = savedViews();
+    $("#savedViewsList").innerHTML = views.map((v, i) => `<li><span class="view-label">${esc(v.stopName || v.stopId)} (${esc(v.stopId)})${v.service ? ` · service ${esc(v.service)}` : ""}</span><button type="button" data-view-load="${i}">Load</button><button type="button" data-view-remove="${i}">Remove</button></li>`).join("");
+    $("#savedViewsHint").textContent = views.length ? `${views.length} saved view${views.length === 1 ? "" : "s"} - kept in this browser and warmed into the offline cache.` : "No saved views yet. Save a stop/service to reopen it offline.";
+  }
+  function saveCurrentView() {
+    if (!currentStopId) { $("#savedViewsHint").textContent = "Choose a stop before saving a view."; return; }
+    const stop = allStops.find((s) => s.stopId === currentStopId);
+    const views = savedViews().filter((v) => !(v.stopId === currentStopId && (v.service || "") === (currentService || "")));
+    views.unshift({ stopId: currentStopId, stopName: stop ? stop.name || "" : "", service: currentService || "", savedAt: new Date().toISOString() });
+    store.setJson(SAVED_VIEWS_KEY, views.slice(0, 20));
+    renderSavedViews();
+    warmSavedViews();
+  }
+  async function loadSavedView(index) {
+    const view = savedViews()[index];
+    if (!view) return;
+    if (!allStops.some((s) => s.stopId === view.stopId)) await loadStops();
+    if (!allStops.some((s) => s.stopId === view.stopId)) return;
+    $("#stopSelect").value = view.stopId; setStopParam(view.stopId);
+    await loadArrivals(view.stopId);
+    if (!view.service) return;
+    const button = Array.from(document.querySelectorAll("#serviceRow button")).find((b) => b.dataset.service === view.service);
+    if (button) selectService(view.stopId, view.service);
+  }
+  async function warmSavedViews() {
+    for (const view of savedViews()) {
+      try {
+        await fetchJson(`/api/stops/${view.stopId}/arrivals`);
+        if (!view.service) continue;
+        const service = encodeURIComponent(view.service);
+        await fetchJson(`/api/stops/${view.stopId}/trend?service=${service}`);
+        await fetchJson(`/api/stops/${view.stopId}/frequency?service=${service}`);
+        await fetchJson(`/api/stops/${view.stopId}/history?service=${service}&days=7`);
+      } catch (e) { return; }
+    }
+  }
+  document.addEventListener("click", (e) => {
+    const load = e.target.dataset.viewLoad, remove = e.target.dataset.viewRemove;
+    if (load != null) loadSavedView(Number(load));
+    if (remove != null) { const views = savedViews(); views.splice(Number(remove), 1); store.setJson(SAVED_VIEWS_KEY, views); renderSavedViews(); }
+  });
+  window.addEventListener("online", updateOfflineBadge);
+  window.addEventListener("offline", updateOfflineBadge);
+
+  let deferredInstall = null, swRegistration = null, reloadingForUpdate = false;
+  window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); deferredInstall = e; $("#installApp").hidden = false; });
+  window.addEventListener("appinstalled", () => { deferredInstall = null; $("#installApp").hidden = true; });
+  $("#installApp").onclick = async () => { if (!deferredInstall) return; deferredInstall.prompt(); await deferredInstall.userChoice; deferredInstall = null; $("#installApp").hidden = true; };
+  $("#swRefresh").onclick = () => { const waiting = swRegistration && swRegistration.waiting; if (waiting) waiting.postMessage({ type: "SKIP_WAITING" }); else location.reload(); };
+  async function registerServiceWorker() {
+    if (!("serviceWorker" in navigator)) return;
+    try {
+      swRegistration = await navigator.serviceWorker.register("/sw.js");
+      swRegistration.addEventListener("updatefound", () => {
+        const worker = swRegistration.installing;
+        if (!worker) return;
+        worker.addEventListener("statechange", () => {
+          if (worker.state === "installed" && navigator.serviceWorker.controller) $("#swUpdate").hidden = false;
+        });
+      });
+      navigator.serviceWorker.addEventListener("controllerchange", () => { if (reloadingForUpdate) return; reloadingForUpdate = true; location.reload(); });
+      if (swRegistration.waiting && navigator.serviceWorker.controller) $("#swUpdate").hidden = false;
+      navigator.serviceWorker.ready.then(() => warmSavedViews());
+    } catch (e) { $("#savedViewsHint").textContent = "Saved views stay in this browser; offline caching is unavailable in this browser session."; }
+  }
+
+  async function loadConsistency() {
+    const days = Number($("#consistencyDays").value) || 30;
+    $("#consistencyHint").classList.remove("is-error");
+    $("#consistencyHint").textContent = `Loading recorded ETA prediction consistency over ${days} days…`;
+    $("#consistencyTable").hidden = true; $("#consistencyBody").innerHTML = "";
+    let data;
+    try { data = await fetchJson(`/api/consistency?days=${days}`); }
+    catch (e) { $("#consistencyHint").classList.add("is-error"); $("#consistencyHint").textContent = `Could not load the consistency lab: ${e.message}.`; $("#consistencyHint").insertAdjacentHTML("beforeend", ` ${retryButton("consistency")}`); return; }
+    renderConsistency(data);
+  }
+  function renderConsistency(data) {
+    const state = { collecting: "collecting - no service has 7 valid samples yet", preliminary: "preliminary - 7 to 29 valid samples per service", rankings: "rankings - 30 or more valid samples" }[data.coverage.state];
+    $("#consistencyHint").textContent = data.source !== "db"
+      ? "Consistency is unavailable: the archive database is not configured. The recorded ETA state elsewhere on the page is unaffected."
+      : `Recorded ETA prediction consistency over ${data.days} days: ${state}. ${data.coverage.services_with_score} services scored, ${data.coverage.ranked_services} ranked, ${data.suppressed_services} suppressed below ${data.min_score_samples} samples. Not actual bus arrivals or service reliability.`;
+    $("#consistencyBody").innerHTML = data.rows.map((r) => `<tr><td>${r.rank ?? "—"}</td><td class="service">${esc(r.service_no)}</td><td>${r.samples}</td><td>${r.hour_rows}</td><td>${r.stops}</td><td>${r.weighted_mean_stddev_minutes ?? "—"}</td><td>${r.weighted_mean_p50_minutes ?? "—"}</td><td>${r.weighted_mean_p90_minutes ?? "—"}</td><td>${r.relative_spread ?? "—"}</td><td>${esc(r.coverage_state)} · ${data.days}d</td></tr>`).join("");
+    $("#consistencyTable").hidden = !data.rows.length;
+  }
+
+  function monitorPairs(entry, keys) {
+    return keys.filter((key) => entry[key] !== undefined).map((key) => [key.replace(/_/g, " "), entry[key] == null ? "n/a" : String(entry[key])]);
+  }
+  function monitorCard(title, entry, pairs) {
+    return `<div class="monitor-card"><h3>${esc(title)} <span class="badge">${esc(entry.status)}</span></h3><dl>${pairs.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl></div>`;
+  }
+  async function loadMonitoring() {
+    $("#monitoringHint").classList.remove("is-error");
+    $("#monitoringHint").textContent = "Loading monitoring status…";
+    $("#monitoringBody").innerHTML = "";
+    let data;
+    try { data = await fetchJson("/api/monitoring"); }
+    catch (e) { $("#monitoringHint").classList.add("is-error"); $("#monitoringHint").textContent = `Monitoring is unavailable: ${e.message}.`; $("#monitoringHint").insertAdjacentHTML("beforeend", ` ${retryButton("monitoring")}`); return; }
+    renderMonitoring(data);
+  }
+  function renderMonitoring(data) {
+    $("#monitoringHint").textContent = `Status generated ${stamp(data.generated_at)} · source: ${data.source}. Unavailable sections give their reason; no value is estimated.`;
+    $("#monitoringBody").innerHTML = [
+      monitorCard("Collection freshness and coverage", data.collection, monitorPairs(data.collection, ["source", "latest_snapshot", "age_minutes", "registry_stops", "observed_stops", "coverage_share", "coverage_basis", "arrivals_rows", "reason"])),
+      monitorCard("Rate limit", data.rate_limit, monitorPairs(data.rate_limit, ["signal", "reason"])),
+      monitorCard("Database size", data.database, monitorPairs(data.database, ["db_size_bytes", "arrivals_size_bytes", "hourly_stats_size_bytes", "reason"])),
+      monitorCard("Retention and rollup", data.retention, monitorPairs(data.retention, ["hourly_rows", "hourly_min_hour", "hourly_max_hour", "observed_retention_days", "oldest_raw_snapshot", "reason"]).concat(data.retention.rollup_last_run ? [["rollup last run", `${data.retention.rollup_last_run.status}: ${data.retention.rollup_last_run.reason}`]] : [])),
+      monitorCard("Dispersion accumulation", data.dispersion, monitorPairs(data.dispersion, ["hourly_rows", "rows_with_dispersion", "legacy_null_rows", "valid_samples", "latest_dispersion_hour", "days_since_dispersion", "share_with_dispersion", "reason"])),
+    ].join("");
+  }
+
   $("#showStopsMap").onclick = () => { if (allStops.length) drawMap(allStops); else setHint("#mapHint", "Stop directory is not loaded yet.", true); };
-  loadStats(); loadStops(); initExplorer(); loadAccess();
+  loadStats(); loadStops(); initExplorer(); loadAccess(); renderSavedViews(); registerServiceWorker(); loadConsistency(); loadMonitoring();
+  $("#saveView").onclick = saveCurrentView;
+  $("#consistencyDays").onchange = loadConsistency;
+  $("#consistencyRefresh").onclick = loadConsistency;
   $("#stopSelect").onchange = (e) => { setStopParam(e.target.value); loadArrivals(e.target.value); };
   $("#rangeSelect").onchange = (e) => { currentDays = Number(e.target.value) || 7; if (currentStopId && currentService) loadChart(currentStopId, currentService, currentDays); };
   $("#stopFilter").addEventListener("input", (e) => { const q = e.target.value.toLowerCase(); const filtered = q ? allStops.filter((s) => String(s.stopId).toLowerCase().includes(q) || (s.name ?? "").toLowerCase().includes(q)) : allStops; renderStopOptions(filtered); if (!filtered.length) { setHint("#sourceHint", "No stops match that filter."); return; } $("#stopSelect").value = filtered[0].stopId; setStopParam(filtered[0].stopId); loadArrivals(filtered[0].stopId); });
+  // Service topology: static ordered stop sequences from the pinned BusRouter snapshot, no ETA.
+  let topologyMap = null, topologyLayer = null, topologyToken = 0, topologyService = "";
+  const topologyColors = ["--teal", "--div-4", "--div-2"];
+  async function initTopology() {
+    const sel = $("#topologyService");
+    try {
+      const data = await fetchJson("/api/topology/services");
+      sel.innerHTML = '<option value="">Choose a service…</option>' + data.services.map((s) => `<option value="${esc(s.service)}">${esc(s.service)} - ${esc(s.name)}</option>`).join("");
+      sel.disabled = false;
+      setHint("#topologyHint", `${data.service_count} services in the static snapshot. Choose one to see its ordered stops - not live, no ETA.`);
+    } catch (e) {
+      sel.disabled = true;
+      setHint("#topologyHint", `Could not load the topology service list: ${e.message}.`, true);
+      $("#topologyHint").insertAdjacentHTML("beforeend", ` ${retryButton("topology-services")}`);
+    }
+  }
+  function topologySummary(data) {
+    const entries = data.patterns.reduce((n, p) => n + p.stop_count, 0);
+    return `Service ${data.service}: ${data.pattern_count} pattern${data.pattern_count === 1 ? "" : "s"}, ${entries} ordered stop entries from the static BusRouter snapshot. Stop order only - not live, no ETA or arrival times.`;
+  }
+  function renderTopology(data) {
+    $("#topologyList").innerHTML = `<p class="hint">Static stop order for service <strong>${esc(data.service)}</strong> (${esc(data.name)}). Not live; no ETA or arrival times.</p>` + data.patterns.map((p) => `<article class="topology-pattern"><h3>Pattern ${p.pattern + 1} <span class="vintage-tag">${p.stop_count} stops</span></h3><ol class="topology-stops">${p.stops.map((s) => `<li><strong>${esc(s.name)}</strong> <span class="stop-code">${esc(s.stop_code)}</span> <span class="stop-road">${esc(s.road)}</span></li>`).join("")}</ol></article>`).join("");
+  }
+  function drawTopologyMap(data) {
+    if (!window.L) { setHint("#topologyHint", "The topology list above is complete; the map library did not load.", true); $("#topologyHint").insertAdjacentHTML("beforeend", ` ${retryButton("topology")}`); return; }
+    if (!topologyMap) {
+      topologyMap = L.map("topologyMap", { scrollWheelZoom: false }).setView([1.3521, 103.8198], 12);
+      L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "&copy; OpenStreetMap contributors" }).addTo(topologyMap);
+      topologyLayer = L.featureGroup().addTo(topologyMap);
+    }
+    topologyLayer.clearLayers();
+    data.patterns.forEach((pattern, index) => {
+      const color = cssToken(topologyColors[index % topologyColors.length]) || "#087d8f";
+      const points = pattern.stops.filter((s) => s.lat != null && s.lng != null).map((s) => [s.lat, s.lng]);
+      if (points.length > 1) L.polyline(points, { color, weight: 3, opacity: .85 }).addTo(topologyLayer);
+      pattern.stops.forEach((s, order) => {
+        if (s.lat == null || s.lng == null) return;
+        L.circleMarker([s.lat, s.lng], { radius: 3, color, fillColor: color, fillOpacity: .8, weight: 1 }).addTo(topologyLayer).bindTooltip(`${order + 1}. ${esc(s.stop_code)} ${esc(s.name)}`);
+      });
+    });
+    const bounds = topologyLayer.getBounds();
+    if (bounds.isValid()) topologyMap.fitBounds(bounds, { padding: [12, 12] });
+    topologyMap.invalidateSize();
+  }
+  async function loadTopology(service) {
+    const token = ++topologyToken;
+    topologyService = service;
+    setHint("#topologyHint", `Loading static stop order for service ${service}…`);
+    $("#topologyList").innerHTML = "";
+    let data;
+    try { data = await fetchJson(`/api/topology/services/${encodeURIComponent(service)}`); }
+    catch (e) {
+      if (token !== topologyToken) return;
+      setHint("#topologyHint", `Could not load the topology for service ${service}: ${e.message}.`, true);
+      $("#topologyHint").insertAdjacentHTML("beforeend", ` ${retryButton("topology")}`);
+      return;
+    }
+    if (token !== topologyToken) return;
+    renderTopology(data);
+    drawTopologyMap(data);
+    setHint("#topologyHint", topologySummary(data));
+  }
+  $("#topologyService").onchange = (e) => {
+    const service = e.target.value;
+    if (service) { loadTopology(service); return; }
+    topologyService = ""; topologyToken++;
+    $("#topologyList").innerHTML = '<p class="hint">Choose a service to see its ordered stops.</p>';
+    setHint("#topologyHint", "Choose a service - not live, no ETA.");
+  };
+  document.addEventListener("click", (e) => {
+    const action = e.target.dataset.retry;
+    if (action === "topology-services") initTopology();
+    if (action === "topology" && topologyService) loadTopology(topologyService);
+  });
+  initTopology();
 </script>
 </body>
 </html>

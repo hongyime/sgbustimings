@@ -1,3 +1,4 @@
+import json
 import re
 import unittest
 from pathlib import Path
@@ -80,11 +81,63 @@ class FrontendMarkupTests(unittest.TestCase):
             self.assertIsNone(re.search(pattern, copy, re.IGNORECASE), pattern)
         self.assertNotIn("Arrivals board", HTML)
 
-    def test_pwa_remains_absent(self):
-        self.assertNotIn('rel="manifest"', HTML)
-        self.assertNotIn("serviceWorker", HTML)
-        for name in ("manifest.json", "manifest.webmanifest", "sw.js", "service-worker.js"):
-            self.assertFalse((WEB_DIR / name).exists(), name)
+    def test_pwa_manifest_and_service_worker_are_wired(self):
+        self.assertIn('rel="manifest" href="/manifest.webmanifest"', HTML)
+        self.assertIn('name="theme-color"', HTML)
+        self.assertIn('register("/sw.js")', HTML)
+        manifest = json.loads(
+            (WEB_DIR / "manifest.webmanifest").read_text(encoding="utf-8"))
+        self.assertEqual(manifest["start_url"], "/")
+        self.assertEqual(manifest["scope"], "/")
+        self.assertEqual(manifest["display"], "standalone")
+        sizes = {icon["sizes"] for icon in manifest["icons"]}
+        self.assertTrue({"192x192", "512x512"} <= sizes)
+        for icon_entry in manifest["icons"]:
+            self.assertTrue((WEB_DIR / icon_entry["src"].lstrip("/")).exists(),
+                            icon_entry["src"])
+
+    def test_service_worker_is_cache_first_shell_and_network_first_api(self):
+        sw = (WEB_DIR / "sw.js").read_text(encoding="utf-8")
+        for handler in ('addEventListener("install"', 'addEventListener("activate"',
+                        'addEventListener("fetch"', 'addEventListener("message"'):
+            self.assertIn(handler, sw)
+        self.assertIn('url.pathname.startsWith("/api/")', sw)
+        self.assertIn("event.respondWith(networkFirst(request))", sw)
+        self.assertIn("event.respondWith(cacheFirst(request))", sw)
+        self.assertIn('headers.set("X-SGBus-Cache", "stale")', sw)
+        self.assertIn("SKIP_WAITING", sw)
+        self.assertNotIn("http", sw.replace("https:", ""))
+
+    def test_saved_views_offline_badge_and_update_prompt(self):
+        for hook in ("offlineBadge", "savedViewsList", "saveView", "installApp",
+                     "swUpdate", "swRefresh"):
+            self.assertIn(f'id="{hook}"', HTML)
+        self.assertIn("SAVED_VIEWS_KEY", HTML)
+        self.assertIn("localStorage", HTML)
+        self.assertIn("updateOfflineBadge", HTML)
+        self.assertIn("controllerchange", HTML)
+        self.assertIn("beforeinstallprompt", HTML)
+        self.assertIn("X-SGBus-Cache", HTML)
+
+    def test_consistency_lab_markup_shows_states_samples_and_window(self):
+        for hook in ("consistencyDays", "consistencyHint", "consistencyTable",
+                     "consistencyBody"):
+            self.assertIn(f'id="{hook}"', HTML)
+        self.assertIn("/api/consistency?days=", HTML)
+        for state in ("collecting", "preliminary", "rankings"):
+            self.assertIn(state, HTML)
+        self.assertIn("not actual bus arrivals or service reliability", HTML)
+        self.assertIn("suppressed below", HTML)
+        self.assertIn("${data.days}d", HTML)
+
+    def test_monitoring_surface_markup_and_unavailable_reasons(self):
+        for hook in ("monitoringHint", "monitoringBody"):
+            self.assertIn(f'id="{hook}"', HTML)
+        self.assertIn("/api/monitoring", HTML)
+        for field_name in ("rate_limit", "database", "retention", "dispersion",
+                           "coverage_share", "days_since_dispersion"):
+            self.assertIn(field_name, HTML)
+        self.assertIn("no value is estimated", HTML)
 
     def test_population_comparison_is_dual_vintage_and_labelled(self):
         self.assertIn('id="populationNote"', HTML)
@@ -198,9 +251,9 @@ class FrontendMarkupTests(unittest.TestCase):
         self.assertNotIn("canvas", frequency_fn)
         self.assertIn('if (action === "frequency" && currentStopId && frequencyService)', HTML)
 
-    def test_no_new_map_stack_or_pwa(self):
+    def test_no_new_map_stack(self):
         lowered = HTML.lower()
-        for token in ("maplibre", "deck.gl", "pmtiles", 'rel="manifest"', "serviceworker"):
+        for token in ("maplibre", "deck.gl", "pmtiles"):
             self.assertNotIn(token, lowered)
 
 

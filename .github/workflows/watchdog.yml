@@ -26,6 +26,6 @@ jobs:
       - run: pip install -r requirements.txt
       - name: Freshness, hourly_stats deadline and DB-size checks
         env:
-          GH_TOKEN: ${{ secrets.GH_PAT }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
         run: python3 scripts/watchdog.py
